@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f6feb">
+<title>Gestion de stock</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stock">
+<style>
+  :root {
+    --bleu: #1f6feb; --bleu-clair: #e8f0fe; --gris: #f4f5f7; --bord: #d0d7de;
+    --rouge: #d1242f; --rouge-clair: #ffebe9; --vert: #1a7f37; --vert-clair: #dafbe1;
+    --orange: #9a6700; --orange-clair: #fff8c5; --texte: #1f2328;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texte); background: var(--gris); }
+  header { background: var(--bleu); color: #fff; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+  header h1 { font-size: 1.2rem; margin: 0; }
+  header .jour { display: flex; align-items: center; gap: 6px; font-size: 0.95rem; }
+  header .jour input { font: inherit; padding: 4px 6px; border-radius: 6px; border: none; }
+  header .outils { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* Barres d'état « fichier sur le PC » et « synchronisation internet » */
+  #barreFichier, #barreNuage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; font-size: 0.9rem; border-bottom: 1px solid var(--bord); }
+  #barreFichier.ok, #barreNuage.ok { background: var(--vert-clair); color: var(--vert); }
+  #barreFichier.attention, #barreNuage.attention { background: var(--orange-clair); color: var(--orange); }
+  #barreFichier.erreur, #barreNuage.erreur { background: var(--rouge-clair); color: var(--rouge); }
+  #barreFichier.info, #barreNuage.info { background: var(--bleu-clair); color: var(--bleu); }
+  #barreFichier .msg, #barreNuage .msg { margin-right: auto; }
+  #barreFichier button, #barreNuage button { padding: 4px 10px; font-size: 0.85rem; }
+  #barreFichier.cache { display: none; }
+
+  /* Fenêtre de configuration de la synchronisation */
+  #dialNuage { width: min(560px, 96vw); }
+  #dialNuage label { display: block; font-size: 0.9rem; font-weight: 600; margin: 10px 0 4px; }
+  #dialNuage input, #dialNuage textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--bord); border-radius: 6px; }
+  #dialNuage textarea { height: 110px; font-family: monospace; font-size: 0.8rem; }
+  #dialNuage details { background: var(--gris); border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; line-height: 1.5; }
+  #dialNuage summary { cursor: pointer; font-weight: 600; }
+  #dialNuage pre { background: #fff; border: 1px solid var(--bord); padding: 8px; overflow-x: auto; font-size: 0.75rem; }
+  #dialNuage .boutons-ed { margin-top: 14px; flex-wrap: wrap; }
+  #dialNuage .etat-compte { background: var(--vert-clair); color: var(--vert); padding: 8px 10px; border-radius: 6px; margin: 10px 0; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--bord); background: #fff; color: var(--texte); border-radius: 6px; padding: 6px 10px; }
+  button:hover { filter: brightness(0.95); }
+  button.principal { background: var(--bleu); color: #fff; border-color: var(--bleu); }
+  button.vert { background: var(--vert); color: #fff; border-color: var(--vert); }
+  button.danger { color: var(--rouge); }
+  header button { background: rgba(255,255,255,0.15); color: #fff; border-color: rgba(255,255,255,0.4); }
+
+  .onglets { display: flex; gap: 4px; padding: 10px 16px 0; overflow-x: auto; background: #fff; border-bottom: 1px solid var(--bord); }
+  .onglet { border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 14px; white-space: nowrap; background: var(--gris); }
+  .onglet.actif { background: var(--bleu); color: #fff; border-color: var(--bleu); font-weight: 600; }
+  .onglet.ajout { background: #fff; color: var(--bleu); border-style: dashed; }
+
+  main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+  .barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .barre h2 { margin: 0 auto 0 0; font-size: 1.1rem; }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+
+  .alerte { background: var(--orange-clair); color: var(--orange); border: 1px solid #d4a72c; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; display: none; }
+  .alerte.visible { display: block; }
+
+  .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--bord); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  #tableStock { min-width: 1200px; }
+  th, td { border-bottom: 1px solid var(--bord); padding: 6px 8px; text-align: right; }
+  th { background: var(--bleu-clair); font-weight: 600; text-align: center; font-size: 0.85rem; }
+  th small { display: block; font-weight: 400; color: #555; }
+  #tableStock th:first-child, #tableStock td:first-child { text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; }
+  #tableStock th:first-child { background: var(--bleu-clair); z-index: 2; }
+  td input { width: 100%; min-width: 70px; padding: 5px 6px; border: 1px solid var(--bord); border-radius: 4px; font: inherit; text-align: right; }
+  .cellule-nom { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 150px; }
+  .nom-produit { font-weight: 600; }
+  .btn-modif { background: var(--bleu); color: #fff; border-color: var(--bleu); padding: 4px 8px; font-size: 0.85rem; white-space: nowrap; }
+
+  /* Fenêtre de modification */
+  dialog { border: none; border-radius: 12px; padding: 0; width: min(440px, 94vw); max-height: 92vh; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+  dialog::backdrop { background: rgba(0,0,0,0.45); }
+  dialog form { padding: 16px; }
+  dialog h3 { margin: 0 0 12px; }
+  .ligne-ed { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .ligne-ed label { font-size: 0.9rem; font-weight: 600; }
+  .ligne-ed label small { display: block; font-weight: 400; color: #666; font-size: 0.75rem; }
+  .ligne-ed.pleine { grid-template-columns: 1fr; }
+  .ligne-ed input { font: inherit; font-size: 1.05rem; padding: 8px; border: 1px solid var(--bord); border-radius: 6px; width: 100%; }
+  .compteur { display: flex; align-items: center; gap: 4px; }
+  .compteur input { width: 90px; text-align: center; }
+  .compteur button { width: 40px; height: 40px; font-size: 1.3rem; font-weight: 700; padding: 0; }
+  .apercu { background: var(--gris); border-radius: 8px; padding: 10px; font-size: 0.9rem; line-height: 1.6; margin: 6px 0 12px; }
+  .apercu b { float: right; }
+  .apercu .rouge { color: var(--rouge); }
+  .boutons-ed { display: flex; gap: 8px; justify-content: flex-end; }
+  .boutons-ed button { padding: 10px 16px; }
+  td input:focus { outline: 2px solid var(--bleu); border-color: transparent; }
+  input.erreur { border-color: var(--rouge); background: var(--rouge-clair); }
+  td.calc { background: #fafbfc; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.percevoir { color: var(--vert); font-weight: 600; }
+  td.negatif { color: var(--rouge); background: var(--rouge-clair); font-weight: 700; }
+  td.manquant-val { color: var(--rouge); }
+  tr.ligne-erreur td:first-child { box-shadow: inset 4px 0 0 var(--rouge); }
+  tfoot td { font-weight: 700; background: var(--bleu-clair) !important; border-top: 2px solid var(--bleu); white-space: nowrap; }
+  .vide { text-align: center !important; color: #666; padding: 24px; }
+
+  .caisse { margin-top: 14px; background: #fff; border: 1px solid var(--bord); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: end; }
+  .caisse label { font-size: 0.8rem; color: #555; display: block; margin-bottom: 4px; }
+  .caisse input { width: 100%; font: inherit; font-size: 1.1rem; padding: 6px 8px; border: 2px solid var(--bleu); border-radius: 6px; text-align: right; }
+  .caisse .val { font-size: 1.2rem; font-weight: 700; padding: 6px 0; }
+  .ecart { border-radius: 6px; padding: 6px 10px !important; }
+  .ecart.manque { background: var(--rouge-clair); color: var(--rouge); }
+  .ecart.surplus { background: var(--orange-clair); color: var(--orange); }
+  .ecart.juste { background: var(--vert-clair); color: var(--vert); }
+  .ecart.attente { background: var(--gris); color: #666; font-weight: 400; font-size: 1rem; }
+
+  .resume { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .carte { background: #fff; border: 1px solid var(--bord); border-radius: 8px; padding: 12px; }
+  .carte .lib { font-size: 0.8rem; color: #555; }
+  .carte .val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
+  .carte.rouge .val { color: var(--rouge); }
+  .carte.vert .val { color: var(--vert); }
+  .carte.orange .val { color: var(--orange); }
+  #tableHisto td:first-child, #tableHisto td:nth-child(2) { text-align: left; }
+  .note { font-size: 0.8rem; color: #555; margin-top: 14px; line-height: 1.6; }
+
+  /* ---------- Rapport PDF ---------- */
+  #rapport { display: none; }
+  @page { size: A4 landscape; margin: 10mm; }
+  @media print {
+    body { background: #fff; }
+    body > header, body > nav, body > main, #barreFichier, #barreNuage { display: none !important; }
+    #rapport { display: block; font-size: 10pt; color: #000; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  #rapport h1 { font-size: 15pt; margin: 0 0 2px; }
+  #rapport .sous-titre { font-size: 9pt; color: #444; margin-bottom: 8px; }
+  #rapport .statut { padding: 6px 10px; border-radius: 4px; margin-bottom: 10px; font-weight: 600; }
+  #rapport .statut.ok { background: var(--vert-clair); color: var(--vert); }
+  #rapport .statut.ko { background: var(--rouge-clair); color: var(--rouge); }
+  #rapport h2 { font-size: 12pt; margin: 14px 0 4px; border-bottom: 2px solid var(--bleu); padding-bottom: 2px; }
+  #rapport table { width: 100%; border-collapse: collapse; font-size: 8.5pt; page-break-inside: auto; }
+  #rapport tr { page-break-inside: avoid; }
+  #rapport th, #rapport td { border: 1px solid #999; padding: 3px 5px; text-align: right; white-space: nowrap; }
+  #rapport th { background: var(--bleu-clair); text-align: center; }
+  #rapport td:first-child { text-align: left; white-space: normal; }
+  #rapport tfoot td { font-weight: 700; background: var(--bleu-clair); }
+  #rapport td.negatif { color: var(--rouge); background: var(--rouge-clair); font-weight: 700; }
+  #rapport .caisse-r { margin-top: 4px; font-size: 9.5pt; }
+  #rapport .caisse-r span { display: inline-block; margin-right: 24px; }
+  #rapport .rouge { color: var(--rouge); font-weight: 700; }
+  #rapport .vert { color: var(--vert); font-weight: 700; }
+  #rapport .orange { color: var(--orange); font-weight: 700; }
+  #rapport .signature { margin-top: 30px; display: flex; justify-content: space-between; font-size: 9.5pt; }
+
+  /* Fiche papier à remplir à la main */
+  #rapport .fiche-volet + .fiche-volet.saut { page-break-before: always; }
+  #rapport .entete-fiche { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 8px; font-size: 10.5pt; }
+  #rapport .entete-fiche .champ-main { white-space: nowrap; }
+  #rapport .fiche td { height: 9mm; font-size: 10pt; }
+  #rapport .fiche td.prerempli { color: #000; }
+  #rapport .fiche td.a-remplir { background: #fff; }
+  #rapport .fiche th { font-size: 8.5pt; }
+  #rapport .fiche .num { width: 7mm; text-align: center; }
+  #rapport .fiche .col-produit { width: 45mm; text-align: left; white-space: normal; }
+  #rapport .fiche tfoot td { height: 10mm; }
+  #rapport .bas-fiche { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; font-size: 10.5pt; }
+  #rapport .bas-fiche div { border: 1px solid #999; border-radius: 4px; padding: 8px; height: 16mm; }
+  #rapport .consigne { font-size: 8.5pt; color: #444; margin-top: 6px; }
+  .options-fiche label { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 0.95rem; }
+  .options-fiche input[type=checkbox] { width: 20px; height: 20px; }
+  .options-fiche input[type=number] { width: 70px; font: inherit; padding: 4px 6px; }
+  .options-fiche fieldset { border: 1px solid var(--bord); border-radius: 8px; margin: 0 0 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gestion de stock</h1>
+  <div class="jour">
+    <label for="dateJour">Journée du</label>
+    <input type="date" id="dateJour">
+  </div>
+  <div class="outils">
+    <button onclick="changerDevise()">Devise</button>
+    <button onclick="exporterCSV()">Export Excel</button>
+    <button onclick="sauvegarder()">Sauvegarder</button>
+    <button onclick="document.getElementById('fichier').click()">Restaurer</button>
+    <button onclick="exporterPDF()"><b>Exporter PDF</b></button>
+    <button onclick="ouvrirFiche()"><b>Fiche papier</b></button>
+    <input type="file" id="fichier" accept=".json,application/json" hidden onchange="restaurer(this)">
+  </div>
+</header>
+
+<div id="barreFichier"><span class="msg" id="fichierMsg"></span><span id="fichierBoutons"></span></div>
+<div id="barreNuage"><span class="msg" id="nuageMsg"></span><span id="nuageBoutons"></span></div>
+
+<nav class="onglets" id="onglets"></nav>
+
+<main>
+  <div class="barre">
+    <h2 id="titreVolet"></h2>
+    <button class="principal" onclick="ajouterProduit()">+ Ajouter un produit</button>
+    <button onclick="renommerVolet()">Renommer le volet</button>
+    <button class="danger" onclick="supprimerVolet()">Supprimer le volet</button>
+  </div>
+
+  <div class="alerte" id="alerte"></div>
+
+  <div class="table-wrap">
+    <table id="tableStock">
+      <thead>
+        <tr>
+          <th>Produit</th>
+          <th>Stock courant<small>début de journée</small></th>
+          <th>Entrées<small>réappro. du jour</small></th>
+          <th>Prix unitaire</th>
+          <th>Qté vendue</th>
+          <th>Manquant<small>disparu / cassé</small></th>
+          <th>Reste</th>
+          <th>Montant à percevoir<small>vendu × prix</small></th>
+          <th>Montant manquant<small>manquant × prix</small></th>
+          <th>Montant total attendu<small>stock × prix − à percevoir</small></th>
+          <th class="actions"></th>
+        </tr>
+      </thead>
+      <tbody id="corps"></tbody>
+      <tfoot id="pied"></tfoot>
+    </table>
+  </div>
+
+  <div class="caisse">
+    <div>
+      <label>Montant à percevoir (<span id="nomVoletCaisse"></span>)</label>
+      <div class="val" id="caisseAPercevoir"></div>
+    </div>
+    <div>
+      <label for="encaisse">Montant réellement encaissé</label>
+      <input type="number" id="encaisse" inputmode="decimal" min="0" step="any" placeholder="Saisir l'argent compté">
+    </div>
+    <div>
+      <label>Écart de caisse (encaissé − à percevoir)</label>
+      <div class="val ecart" id="ecart"></div>
+    </div>
+  </div>
+
+  <h3>Résumé de la journée (tous les volets)</h3>
+  <div class="resume" id="resume"></div>
+
+  <div class="barre no-print" style="margin-top:16px">
+    <button class="vert" onclick="cloturerJournee()">Clôturer la journée</button>
+    <button onclick="exporterPDF()">Exporter PDF</button>
+    <span style="font-size:0.85rem;color:#555">Enregistre la journée dans l'historique, le reste devient le stock du lendemain, ventes / entrées / manquants / encaissé remis à zéro.</span>
+  </div>
+
+  <h3>Historique des journées</h3>
+  <div class="table-wrap">
+    <table id="tableHisto">
+      <thead>
+        <tr>
+          <th>Date</th><th>Volet</th><th>À percevoir</th><th>Encaissé</th><th>Écart de caisse</th><th>Manquants (qté)</th><th>Montant manquant</th>
+        </tr>
+      </thead>
+      <tbody id="histo"></tbody>
+    </table>
+  </div>
+  <div class="barre no-print" style="margin-top:8px">
+    <button onclick="exporterHistoriqueCSV()">Exporter l'historique (Excel)</button>
+    <button class="danger" onclick="effacerHistorique()">Effacer l'historique</button>
+  </div>
+
+  <p class="note">
+    <b>Calculs :</b><br>
+    Stock disponible = Stock courant + Entrées<br>
+    Reste = Stock disponible − Qté vendue − Manquant (en rouge si négatif : erreur de saisie)<br>
+    Montant à percevoir = Qté vendue × Prix unitaire<br>
+    Montant manquant = Manquant × Prix unitaire<br>
+    Montant total attendu = (Stock disponible × Prix) − Montant à percevoir = valeur du reste + valeur du manquant<br>
+    Écart de caisse = Encaissé − À percevoir (négatif = il manque de l'argent, positif = surplus)<br>
+    Les données sont enregistrées automatiquement dans ce navigateur. Utilisez « Sauvegarder » régulièrement.
+  </p>
+</main>
+
+<dialog id="editeur">
+  <form method="dialog" onsubmit="event.preventDefault(); validerEditeur()">
+    <h3 id="edTitre">Modifier le produit</h3>
+    <div class="ligne-ed pleine">
+      <label for="ed-nom">Nom du produit</label>
+      <input type="text" id="ed-nom" required>
+    </div>
+    <div class="ligne-ed">
+      <label for="ed-prix">Prix unitaire <small id="ed-devise"></small></label>
+      <input type="number" id="ed-prix" inputmode="decimal" min="0" step="any" style="width:140px;text-align:right">
+    </div>
+    <div class="ligne-ed">
+      <label>Stock courant <small>début de journée</small></label>
+      <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-stock">−</button><input type="number" id="ed-stock" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-stock">+</button></div>
+    </div>
+    <div class="ligne-ed">
+      <label>Entrées <small>réapprovisionnement du jour</small></label>
+      <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-entrees">−</button><input type="number" id="ed-entrees" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-entrees">+</button></div>
+    </div>
+    <div class="ligne-ed">
+      <label>Quantité vendue</label>
+      <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-vendu">−</button><input type="number" id="ed-vendu" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-vendu">+</button></div>
+    </div>
+    <div class="ligne-ed">
+      <label>Manquant <small>disparu / cassé</small></label>
+      <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-manquant">−</button><input type="number" id="ed-manquant" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-manquant">+</button></div>
+    </div>
+    <div class="apercu" id="ed-apercu"></div>
+    <div class="boutons-ed">
+      <button type="button" class="danger" id="ed-supprimer" onclick="supprimerDepuisEditeur()">Supprimer</button>
+      <button type="button" onclick="document.getElementById('editeur').close()">Annuler</button>
+      <button type="submit" class="principal">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialFiche">
+  <form class="options-fiche" onsubmit="event.preventDefault(); imprimerFiche()">
+    <h3>Fiche papier à remplir à la main</h3>
+    <fieldset>
+      <legend>Volets à imprimer</legend>
+      <div id="fiche-volets"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Options</legend>
+      <label><input type="checkbox" id="fiche-prix" checked> Pré-remplir le prix unitaire</label>
+      <label><input type="checkbox" id="fiche-stock" checked> Pré-remplir le stock courant</label>
+      <label><input type="checkbox" id="fiche-date"> Pré-remplir la date de la journée</label>
+      <label><input type="checkbox" id="fiche-saut" checked> Une page par volet</label>
+      <label>Lignes vides pour nouveaux produits : <input type="number" id="fiche-vides" min="0" max="30" value="3"></label>
+    </fieldset>
+    <div class="boutons-ed">
+      <button type="button" onclick="document.getElementById('dialFiche').close()">Annuler</button>
+      <button type="submit" class="principal">Imprimer / PDF</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialNuage">
+  <form onsubmit="event.preventDefault()" style="padding:16px">
+    <h3>Synchronisation PC / téléphone par internet</h3>
+
+    <div id="nuageConnecte" class="etat-compte" style="display:none"></div>
+
+    <details id="nuageGuide">
+      <summary>Comment préparer la synchronisation (une seule fois) ?</summary>
+      <ol>
+        <li>Sur le PC, allez sur <b>console.firebase.google.com</b> et connectez-vous avec un compte Google.</li>
+        <li>Cliquez sur <b>Créer un projet</b> (nom : <i>gestion-stock</i>). Google Analytics n'est pas nécessaire.</li>
+        <li>Menu <b>Authentication</b> → <b>Commencer</b> → <b>Adresse e-mail/Mot de passe</b> → activer → Enregistrer.</li>
+        <li>Menu <b>Firestore Database</b> → <b>Créer une base de données</b> → choisir un emplacement (ex : europe-west) → <b>mode production</b>.</li>
+        <li>Dans Firestore, onglet <b>Règles</b> : remplacez tout par le texte ci-dessous, puis <b>Publier</b> :
+<pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null
+                         &amp;&amp; request.auth.uid == uid;
+    }
+  }
+}</pre></li>
+        <li>Roue dentée → <b>Paramètres du projet</b> → en bas « Vos applications » → icône <b>&lt;/&gt;</b> (Web) → donnez un nom → <b>Enregistrer l'application</b>.
+          Copiez le bloc <code>firebaseConfig = { ... }</code> affiché et collez-le ci-dessous.</li>
+        <li>Sur le <b>PC</b> : collez la configuration, choisissez un e-mail et un mot de passe, cliquez sur <b>Créer le compte</b>.</li>
+        <li>Sur le <b>téléphone</b> : collez la <b>même</b> configuration (envoyez-la vous par WhatsApp/e-mail avec le bouton « Copier la configuration »), le <b>même</b> e-mail et mot de passe, puis <b>Se connecter</b>.</li>
+      </ol>
+    </details>
+
+    <div id="nuageFormulaire">
+      <label for="nuageConfig">Configuration Firebase (coller le bloc firebaseConfig)</label>
+      <textarea id="nuageConfig" placeholder='const firebaseConfig = {&#10;  apiKey: "AIza...",&#10;  authDomain: "...",&#10;  projectId: "gestion-stock-xxxx",&#10;  ...&#10;};'></textarea>
+      <label for="nuageEmail">E-mail du compte de synchronisation</label>
+      <input type="email" id="nuageEmail" autocomplete="username">
+      <label for="nuageMdp">Mot de passe (6 caractères minimum)</label>
+      <input type="password" id="nuageMdp" autocomplete="current-password">
+    </div>
+
+    <div class="boutons-ed">
+      <button type="button" id="btnCopierConfig" onclick="copierConfigNuage()">Copier la configuration</button>
+      <button type="button" id="btnDeconnexion" class="danger" onclick="deconnecterNuage()">Se déconnecter</button>
+      <button type="button" id="btnCreerCompte" onclick="connecterNuage(true)">Créer le compte</button>
+      <button type="button" id="btnConnexion" class="principal" onclick="connecterNuage(false)">Se connecter</button>
+      <button type="button" onclick="document.getElementById('dialNuage').close()">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="rapport"></div>
+
+<script>
+const CLE = "gestion-stock-v1";
+
+function id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function aujourdhui() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/* Arrondi à 2 décimales pour éviter les erreurs du type 0,1 + 0,2 = 0,30000000004 */
+function arrondi(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+/* Lecture d'un nombre saisi : accepte la virgule, jamais négatif */
+function nb(x) {
+  if (x === null || x === undefined || x === "") return 0;
+  const n = parseFloat(String(x).replace(/\s/g, "").replace(",", "."));
+  return isFinite(n) && n > 0 ? arrondi(n) : 0;
+}
+
+function donneesParDefaut() {
+  return {
+    devise: "FCFA",
+    jour: aujourdhui(),
+    actif: null,
+    volets: [
+      { id: id(), nom: "Boissons", produits: [], encaisse: null },
+      { id: id(), nom: "Friandises", produits: [], encaisse: null }
+    ],
+    historique: []
+  };
+}
+
+/* Mise à niveau des anciennes données */
+function normaliser(e) {
+  e.devise = e.devise ?? "FCFA";
+  e.jour = e.jour || aujourdhui();
+  e.historique = Array.isArray(e.historique) ? e.historique : [];
+  e.volets = Array.isArray(e.volets) ? e.volets : [];
+  if (!e.volets.length) e.volets.push({ id: id(), nom: "Boissons", produits: [], encaisse: null });
+  e.volets.forEach(v => {
+    v.encaisse = v.encaisse ?? null;
+    v.produits = Array.isArray(v.produits) ? v.produits : [];
+    v.produits.forEach(p => {
+      p.stock = nb(p.stock); p.entrees = nb(p.entrees); p.prix = nb(p.prix);
+      p.vendu = nb(p.vendu); p.manquant = nb(p.manquant);
+    });
+  });
+  if (!e.volets.find(v => v.id === e.actif)) e.actif = e.volets[0].id;
+  return e;
+}
+
+let etat;
+try { etat = normaliser(JSON.parse(localStorage.getItem(CLE)) || donneesParDefaut()); }
+catch { etat = normaliser(donneesParDefaut()); }
+
+function enregistrer() {
+  etat.modifieLe = Date.now();
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); }
+  catch { /* navigateur plein : le fichier sur le PC reste la copie de référence */ }
+  planifierEcritureFichier();
+  planifierSynchro();
+}
+/* Sauvegarde sans changer la version des données (ex : simple changement d'onglet) */
+function enregistrerVueSeulement() {
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
+}
+function voletActif() { return etat.volets.find(v => v.id === etat.actif); }
+function fmt(n) { return arrondi(n).toLocaleString("fr-FR", { maximumFractionDigits: 2 }); }
+function argent(n) { return fmt(n) + (etat.devise ? " " + etat.devise : ""); }
+function echap(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function dateFr(iso) { const [a, m, j] = iso.split("-"); return `${j}/${m}/${a}`; }
+
+/* ---------- Calculs ---------- */
+function calcul(p) {
+  const stock = nb(p.stock), entrees = nb(p.entrees), prix = nb(p.prix), vendu = nb(p.vendu), manquant = nb(p.manquant);
+  const disponible = arrondi(stock + entrees);
+  const reste = arrondi(disponible - vendu - manquant);
+  const aPercevoir = arrondi(vendu * prix);
+  const montantManquant = arrondi(manquant * prix);
+  const attendu = arrondi(disponible * prix - aPercevoir);
+  return { stock, entrees, prix, vendu, manquant, disponible, reste, aPercevoir, montantManquant, attendu };
+}
+
+function totaux(produits) {
+  const t = { stock: 0, entrees: 0, vendu: 0, manquant: 0, reste: 0, aPercevoir: 0, montantManquant: 0, attendu: 0, erreurs: 0 };
+  produits.forEach(p => {
+    const c = calcul(p);
+    for (const k in t) if (k in c) t[k] = arrondi(t[k] + c[k]);
+    if (c.reste < 0) t.erreurs++;
+  });
+  return t;
+}
+
+function ecartCaisse(v) {
+  if (v.encaisse === null || v.encaisse === "") return null;
+  return arrondi(nb(v.encaisse) - totaux(v.produits).aPercevoir);
+}
+
+/* ---------- Affichage ---------- */
+function afficherOnglets() {
+  document.getElementById("onglets").innerHTML = etat.volets.map(v =>
+    `<button class="onglet ${v.id === etat.actif ? "actif" : ""}" onclick="choisirVolet('${v.id}')">${echap(v.nom)}</button>`
+  ).join("") + `<button class="onglet ajout" onclick="ajouterVolet()">+ Nouveau volet</button>`;
+}
+
+function champ(p, nom) {
+  return `<td><input type="number" inputmode="decimal" min="0" step="any" value="${p[nom] || 0}" data-champ="${nom}"></td>`;
+}
+
+function afficherTableau() {
+  const v = voletActif();
+  document.getElementById("titreVolet").textContent = v.nom;
+  document.getElementById("nomVoletCaisse").textContent = v.nom;
+  document.getElementById("encaisse").value = v.encaisse ?? "";
+  document.getElementById("dateJour").value = etat.jour;
+
+  const corps = document.getElementById("corps");
+  if (!v.produits.length) {
+    corps.innerHTML = `<tr><td colspan="11" class="vide">Aucun produit. Cliquez sur « + Ajouter un produit ».</td></tr>`;
+  } else {
+    corps.innerHTML = v.produits.map(p => `
+      <tr data-id="${p.id}">
+        <td><div class="cellule-nom"><span class="nom-produit">${echap(p.nom)}</span><button class="btn-modif" onclick="ouvrirEditeur('${p.id}')">✎ Modifier</button></div></td>
+        ${champ(p, "stock")}${champ(p, "entrees")}${champ(p, "prix")}${champ(p, "vendu")}${champ(p, "manquant")}
+        <td class="calc" data-c="reste"></td>
+        <td class="calc percevoir" data-c="aPercevoir"></td>
+        <td class="calc manquant-val" data-c="montantManquant"></td>
+        <td class="calc" data-c="attendu"></td>
+        <td class="actions"><button class="danger" title="Supprimer" onclick="supprimerProduit('${p.id}')">✕</button></td>
+      </tr>`).join("");
+  }
+  majCalculs();
+}
+
+function majCalculs() {
+  const v = voletActif();
+  document.querySelectorAll("#corps tr[data-id]").forEach(tr => {
+    const c = calcul(v.produits.find(x => x.id === tr.dataset.id));
+    const reste = tr.querySelector('[data-c="reste"]');
+    reste.textContent = fmt(c.reste);
+    reste.classList.toggle("negatif", c.reste < 0);
+    reste.title = c.reste < 0 ? "Vendu + manquant dépassent le stock disponible : vérifiez la saisie" : "";
+    tr.classList.toggle("ligne-erreur", c.reste < 0);
+    tr.querySelector('[data-c="aPercevoir"]').textContent = argent(c.aPercevoir);
+    tr.querySelector('[data-c="montantManquant"]').textContent = argent(c.montantManquant);
+    tr.querySelector('[data-c="attendu"]').textContent = argent(c.attendu);
+  });
+
+  const t = totaux(v.produits);
+  document.getElementById("pied").innerHTML = v.produits.length ? `
+    <tr>
+      <td>TOTAL</td>
+      <td>${fmt(t.stock)}</td>
+      <td>${fmt(t.entrees)}</td>
+      <td></td>
+      <td>${fmt(t.vendu)}</td>
+      <td>${fmt(t.manquant)}</td>
+      <td>${fmt(t.reste)}</td>
+      <td>${argent(t.aPercevoir)}</td>
+      <td>${argent(t.montantManquant)}</td>
+      <td>${argent(t.attendu)}</td>
+      <td class="actions"></td>
+    </tr>` : "";
+
+  const alerte = document.getElementById("alerte");
+  alerte.classList.toggle("visible", t.erreurs > 0);
+  alerte.textContent = t.erreurs > 0
+    ? `Attention : ${t.erreurs} produit(s) ont un reste négatif (vendu + manquant supérieur au stock disponible). Vérifiez le stock, les entrées ou les quantités vendues.`
+    : "";
+
+  document.getElementById("caisseAPercevoir").textContent = argent(t.aPercevoir);
+  afficherEcart(document.getElementById("ecart"), ecartCaisse(v));
+  afficherResume();
+}
+
+function afficherEcart(el, e) {
+  el.className = "val ecart";
+  if (e === null) { el.classList.add("attente"); el.textContent = "Saisir le montant encaissé"; }
+  else if (e < 0) { el.classList.add("manque"); el.textContent = `${argent(e)} (il manque de l'argent)`; }
+  else if (e > 0) { el.classList.add("surplus"); el.textContent = `+${argent(e)} (surplus)`; }
+  else { el.classList.add("juste"); el.textContent = "0 — caisse juste"; }
+}
+
+function afficherResume() {
+  let aPercevoir = 0, encaisse = 0, manquantQ = 0, manquantM = 0, attendu = 0, nonSaisis = 0;
+  const cartesVolets = etat.volets.map(v => {
+    const t = totaux(v.produits);
+    aPercevoir += t.aPercevoir; manquantQ += t.manquant; manquantM += t.montantManquant; attendu += t.attendu;
+    if (v.encaisse === null || v.encaisse === "") nonSaisis++; else encaisse += nb(v.encaisse);
+    const e = ecartCaisse(v);
+    const cls = e === null ? "" : e < 0 ? "rouge" : e > 0 ? "orange" : "vert";
+    const txtE = e === null ? "encaissé non saisi" : `écart : ${e > 0 ? "+" : ""}${argent(e)}`;
+    return `<div class="carte ${cls}"><div class="lib">${echap(v.nom)} — à percevoir</div><div class="val">${argent(t.aPercevoir)}</div><div class="lib">${txtE}</div></div>`;
+  }).join("");
+
+  const ecartGlobal = arrondi(encaisse - aPercevoir);
+  const clsG = nonSaisis ? "" : ecartGlobal < 0 ? "rouge" : ecartGlobal > 0 ? "orange" : "vert";
+  document.getElementById("resume").innerHTML = cartesVolets + `
+    <div class="carte vert"><div class="lib">Total à percevoir (journée)</div><div class="val">${argent(aPercevoir)}</div></div>
+    <div class="carte"><div class="lib">Total encaissé</div><div class="val">${argent(encaisse)}</div>${nonSaisis ? `<div class="lib">${nonSaisis} volet(s) non saisi(s)</div>` : ""}</div>
+    <div class="carte ${clsG}"><div class="lib">Écart de caisse total</div><div class="val">${nonSaisis ? "—" : (ecartGlobal > 0 ? "+" : "") + argent(ecartGlobal)}</div></div>
+    <div class="carte rouge"><div class="lib">Total des manquants</div><div class="val">${argent(manquantM)}</div><div class="lib">${fmt(manquantQ)} unité(s)</div></div>
+    <div class="carte"><div class="lib">Montant total attendu</div><div class="val">${argent(attendu)}</div></div>`;
+}
+
+function afficherHistorique() {
+  const corps = document.getElementById("histo");
+  if (!etat.historique.length) {
+    corps.innerHTML = `<tr><td colspan="7" class="vide">Aucune journée clôturée pour l'instant.</td></tr>`;
+    return;
+  }
+  corps.innerHTML = [...etat.historique].reverse().map(j => j.volets.map((v, i) => {
+    const cls = v.ecart === null ? "" : v.ecart < 0 ? "negatif" : "";
+    return `<tr>
+      <td>${i === 0 ? "<b>" + dateFr(j.date) + "</b>" : ""}</td>
+      <td>${echap(v.nom)}</td>
+      <td>${argent(v.aPercevoir)}</td>
+      <td>${v.encaisse === null ? "—" : argent(v.encaisse)}</td>
+      <td class="${cls}">${v.ecart === null ? "—" : (v.ecart > 0 ? "+" : "") + argent(v.ecart)}</td>
+      <td>${fmt(v.manquant)}</td>
+      <td>${argent(v.montantManquant)}</td>
+    </tr>`;
+  }).join("")).join("");
+}
+
+function toutAfficher() { afficherOnglets(); afficherTableau(); afficherHistorique(); }
+
+/* ---------- Saisies ---------- */
+document.getElementById("corps").addEventListener("input", e => {
+  const nomChamp = e.target.dataset.champ;
+  if (!nomChamp) return;
+  const p = voletActif().produits.find(x => x.id === e.target.closest("tr").dataset.id);
+  if (nomChamp === "nom") {
+    p.nom = e.target.value;
+  } else {
+    const brut = parseFloat(String(e.target.value).replace(",", "."));
+    e.target.classList.toggle("erreur", brut < 0);
+    p[nomChamp] = nb(e.target.value);
+  }
+  enregistrer();
+  majCalculs();
+});
+
+document.getElementById("encaisse").addEventListener("input", e => {
+  const v = voletActif();
+  v.encaisse = e.target.value === "" ? null : nb(e.target.value);
+  enregistrer();
+  majCalculs();
+});
+
+document.getElementById("dateJour").addEventListener("change", e => {
+  etat.jour = e.target.value || aujourdhui();
+  enregistrer();
+});
+
+/* ---------- Actions ---------- */
+function choisirVolet(vid) { etat.actif = vid; enregistrerVueSeulement(); afficherOnglets(); afficherTableau(); }
+
+function ajouterVolet() {
+  const nom = prompt("Nom du nouveau volet :");
+  if (!nom || !nom.trim()) return;
+  const v = { id: id(), nom: nom.trim(), produits: [], encaisse: null };
+  etat.volets.push(v);
+  etat.actif = v.id;
+  enregistrer(); afficherOnglets(); afficherTableau();
+}
+
+function renommerVolet() {
+  const v = voletActif();
+  const nom = prompt("Nouveau nom du volet :", v.nom);
+  if (!nom || !nom.trim()) return;
+  v.nom = nom.trim();
+  enregistrer(); afficherOnglets(); afficherTableau();
+}
+
+function supprimerVolet() {
+  if (etat.volets.length <= 1) return alert("Il faut garder au moins un volet.");
+  const v = voletActif();
+  if (!confirm(`Supprimer le volet « ${v.nom} » et tous ses produits ?`)) return;
+  etat.volets = etat.volets.filter(x => x.id !== v.id);
+  etat.actif = etat.volets[0].id;
+  enregistrer(); afficherOnglets(); afficherTableau();
+}
+
+/* ---------- Fenêtre d'ajout / modification d'un produit ---------- */
+const CHAMPS_ED = ["prix", "stock", "entrees", "vendu", "manquant"];
+let produitEdite = null;   // id du produit modifié, ou null pour un nouveau produit
+
+function ouvrirEditeur(pid) {
+  const p = pid ? voletActif().produits.find(x => x.id === pid)
+                : { nom: "", prix: 0, stock: 0, entrees: 0, vendu: 0, manquant: 0 };
+  produitEdite = pid || null;
+  document.getElementById("edTitre").textContent = pid ? `Modifier : ${p.nom}` : `Nouveau produit (${voletActif().nom})`;
+  document.getElementById("ed-devise").textContent = etat.devise;
+  document.getElementById("ed-nom").value = p.nom;
+  CHAMPS_ED.forEach(c => document.getElementById("ed-" + c).value = p[c] || 0);
+  document.getElementById("ed-supprimer").style.display = pid ? "" : "none";
+  majApercu();
+  document.getElementById("editeur").showModal();
+  if (!pid) document.getElementById("ed-nom").focus();
+}
+
+function lireEditeur() {
+  const p = { nom: document.getElementById("ed-nom").value.trim() };
+  CHAMPS_ED.forEach(c => p[c] = nb(document.getElementById("ed-" + c).value));
+  return p;
+}
+
+function majApercu() {
+  const c = calcul(lireEditeur());
+  document.getElementById("ed-apercu").innerHTML = `
+    Stock disponible <b>${fmt(c.disponible)}</b><br>
+    Reste <b class="${c.reste < 0 ? "rouge" : ""}">${fmt(c.reste)}</b><br>
+    Montant à percevoir <b>${argent(c.aPercevoir)}</b><br>
+    Montant manquant <b class="rouge">${argent(c.montantManquant)}</b><br>
+    Montant total attendu <b>${argent(c.attendu)}</b>
+    ${c.reste < 0 ? `<div class="rouge" style="clear:both;margin-top:4px">Attention : vendu + manquant dépassent le stock disponible.</div>` : ""}`;
+}
+
+document.getElementById("editeur").addEventListener("input", majApercu);
+document.getElementById("editeur").addEventListener("click", e => {
+  const b = e.target.closest("button[data-pas]");
+  if (!b) return;
+  const input = document.getElementById(b.dataset.cible);
+  input.value = Math.max(0, arrondi(nb(input.value) + Number(b.dataset.pas)));
+  majApercu();
+});
+
+function validerEditeur() {
+  const saisie = lireEditeur();
+  if (!saisie.nom) return alert("Le nom du produit est obligatoire.");
+  const v = voletActif();
+  const doublon = v.produits.some(p => p.id !== produitEdite && p.nom.trim().toLowerCase() === saisie.nom.toLowerCase());
+  if (doublon && !confirm(`« ${saisie.nom} » existe déjà dans ce volet. Continuer quand même ?`)) return;
+
+  if (produitEdite) Object.assign(v.produits.find(x => x.id === produitEdite), saisie);
+  else v.produits.push({ id: id(), ...saisie });
+
+  enregistrer(); afficherTableau();
+  document.getElementById("editeur").close();
+}
+
+function supprimerDepuisEditeur() {
+  const pid = produitEdite;
+  document.getElementById("editeur").close();
+  supprimerProduit(pid);
+}
+
+function ajouterProduit() { ouvrirEditeur(null); }
+
+function supprimerProduit(pid) {
+  const v = voletActif();
+  const p = v.produits.find(x => x.id === pid);
+  if (!confirm(`Supprimer « ${p.nom} » ?`)) return;
+  v.produits = v.produits.filter(x => x.id !== pid);
+  enregistrer(); afficherTableau();
+}
+
+function cloturerJournee() {
+  const erreurs = etat.volets.reduce((s, v) => s + totaux(v.produits).erreurs, 0);
+  if (erreurs) {
+    if (confirm(`Impossible de clôturer : ${erreurs} produit(s) ont un reste négatif. Corrigez la saisie d'abord.\n\nVoulez-vous quand même exporter la journée en PDF ?`)) exporterPDF();
+    return;
+  }
+
+  const nonSaisis = etat.volets.filter(v => v.encaisse === null || v.encaisse === "").map(v => v.nom);
+  let msg = `Clôturer la journée du ${dateFr(etat.jour)} ?\n\n`
+    + "- La journée sera enregistrée dans l'historique\n"
+    + "- Le reste de chaque produit devient le stock courant\n"
+    + "- Entrées, ventes, manquants et encaissé sont remis à zéro";
+  if (nonSaisis.length) msg += `\n\nAttention : montant encaissé non saisi pour : ${nonSaisis.join(", ")}`;
+  if (!confirm(msg)) return;
+
+  etat.historique.push({
+    date: etat.jour,
+    volets: etat.volets.map(v => {
+      const t = totaux(v.produits);
+      return {
+        nom: v.nom,
+        aPercevoir: t.aPercevoir,
+        encaisse: v.encaisse === null || v.encaisse === "" ? null : nb(v.encaisse),
+        ecart: ecartCaisse(v),
+        manquant: t.manquant,
+        montantManquant: t.montantManquant,
+        produits: v.produits.map(p => ({ nom: p.nom, ...calcul(p) }))
+      };
+    })
+  });
+
+  etat.volets.forEach(v => {
+    v.produits.forEach(p => {
+      p.stock = calcul(p).reste;
+      p.entrees = 0; p.vendu = 0; p.manquant = 0;
+    });
+    v.encaisse = null;
+  });
+
+  const d = new Date(etat.jour + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  etat.jour = d.toISOString().slice(0, 10);
+
+  enregistrer(); toutAfficher();
+  alert("Journée clôturée. Pensez à cliquer sur « Sauvegarder » pour garder une copie.");
+}
+
+function effacerHistorique() {
+  if (!etat.historique.length) return;
+  if (!confirm("Effacer tout l'historique des journées ? (Le stock actuel n'est pas touché)")) return;
+  etat.historique = [];
+  enregistrer(); afficherHistorique();
+}
+
+function changerDevise() {
+  const d = prompt("Devise à afficher :", etat.devise);
+  if (d === null) return;
+  etat.devise = d.trim();
+  enregistrer(); afficherTableau(); afficherHistorique();
+}
+
+/* ---------- Sauvegarde / Export ---------- */
+function telecharger(nom, contenu, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([contenu], { type }));
+  a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function versCSV(lignes) {
+  return "\uFEFF" + lignes.map(l => l.map(x =>
+    `"${(typeof x === "number" ? String(x).replace(".", ",") : String(x ?? "")).replace(/"/g, '""')}"`
+  ).join(";")).join("\r\n");
+}
+
+function sauvegarder() {
+  telecharger(`stock-sauvegarde-${aujourdhui()}.json`, JSON.stringify(etat, null, 2), "application/json");
+}
+
+function restaurer(input) {
+  const f = input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!Array.isArray(d.volets)) throw new Error();
+      if (!confirm("Remplacer toutes les données actuelles par celles du fichier ?")) return;
+      etat = normaliser(d);
+      enregistrer(); toutAfficher();
+    } catch { alert("Fichier invalide."); }
+    finally { input.value = ""; }
+  };
+  r.readAsText(f);
+}
+
+function exporterCSV() {
+  const lignes = [[`Journée du ${dateFr(etat.jour)}`], [],
+    ["Volet", "Produit", "Stock courant", "Entrées", "Prix unitaire", "Qté vendue", "Manquant", "Reste",
+     "Montant à percevoir", "Montant manquant", "Montant total attendu"]];
+  etat.volets.forEach(v => {
+    v.produits.forEach(p => {
+      const c = calcul(p);
+      lignes.push([v.nom, p.nom, c.stock, c.entrees, c.prix, c.vendu, c.manquant, c.reste, c.aPercevoir, c.montantManquant, c.attendu]);
+    });
+    const t = totaux(v.produits);
+    lignes.push([v.nom, "TOTAL", t.stock, t.entrees, "", t.vendu, t.manquant, t.reste, t.aPercevoir, t.montantManquant, t.attendu]);
+    const e = ecartCaisse(v);
+    lignes.push([v.nom, "Encaissé", v.encaisse ?? "non saisi"]);
+    lignes.push([v.nom, "Écart de caisse", e ?? "—"]);
+    lignes.push([]);
+  });
+  telecharger(`stock-${etat.jour}.csv`, versCSV(lignes), "text/csv;charset=utf-8");
+}
+
+/* ---------- Export PDF ----------
+   Fonctionne toujours, même si la journée ne peut pas être clôturée.
+   Utilise l'impression du navigateur : choisir « Enregistrer au format PDF ». */
+function construireRapport() {
+  const maintenant = new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  const erreurs = etat.volets.reduce((s, v) => s + totaux(v.produits).erreurs, 0);
+  const statut = erreurs
+    ? `<div class="statut ko">Journée NON clôturée : ${erreurs} produit(s) avec un reste négatif (lignes en rouge) — à vérifier.</div>`
+    : `<div class="statut ok">Aucune anomalie de stock détectée.</div>`;
+
+  let gPercevoir = 0, gEncaisse = 0, gManqQ = 0, gManqM = 0, gAttendu = 0, nonSaisis = 0;
+
+  const volets = etat.volets.map(v => {
+    const t = totaux(v.produits);
+    gPercevoir += t.aPercevoir; gManqQ += t.manquant; gManqM += t.montantManquant; gAttendu += t.attendu;
+    if (v.encaisse === null || v.encaisse === "") nonSaisis++; else gEncaisse += nb(v.encaisse);
+
+    const lignes = v.produits.length ? v.produits.map(p => {
+      const c = calcul(p);
+      return `<tr>
+        <td>${echap(p.nom)}</td><td>${fmt(c.stock)}</td><td>${fmt(c.entrees)}</td><td>${argent(c.prix)}</td>
+        <td>${fmt(c.vendu)}</td><td>${fmt(c.manquant)}</td>
+        <td class="${c.reste < 0 ? "negatif" : ""}">${fmt(c.reste)}</td>
+        <td>${argent(c.aPercevoir)}</td><td>${argent(c.montantManquant)}</td><td>${argent(c.attendu)}</td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="10" style="text-align:center">Aucun produit</td></tr>`;
+
+    const e = ecartCaisse(v);
+    const txtEcart = e === null ? "non calculé (encaissé non saisi)"
+      : e < 0 ? `<span class="rouge">${argent(e)} (il manque de l'argent)</span>`
+      : e > 0 ? `<span class="orange">+${argent(e)} (surplus)</span>`
+      : `<span class="vert">0 — caisse juste</span>`;
+
+    return `
+      <h2>${echap(v.nom)}</h2>
+      <table>
+        <thead><tr>
+          <th>Produit</th><th>Stock courant</th><th>Entrées</th><th>Prix unitaire</th><th>Qté vendue</th>
+          <th>Manquant</th><th>Reste</th><th>À percevoir</th><th>Montant manquant</th><th>Montant total attendu</th>
+        </tr></thead>
+        <tbody>${lignes}</tbody>
+        <tfoot><tr>
+          <td>TOTAL</td><td>${fmt(t.stock)}</td><td>${fmt(t.entrees)}</td><td></td><td>${fmt(t.vendu)}</td>
+          <td>${fmt(t.manquant)}</td><td class="${t.reste < 0 ? "negatif" : ""}">${fmt(t.reste)}</td>
+          <td>${argent(t.aPercevoir)}</td><td>${argent(t.montantManquant)}</td><td>${argent(t.attendu)}</td>
+        </tr></tfoot>
+      </table>
+      <div class="caisse-r">
+        <span>À percevoir : <b>${argent(t.aPercevoir)}</b></span>
+        <span>Encaissé : <b>${v.encaisse === null || v.encaisse === "" ? "non saisi" : argent(nb(v.encaisse))}</b></span>
+        <span>Écart de caisse : <b>${txtEcart}</b></span>
+      </div>`;
+  }).join("");
+
+  const ecartG = arrondi(gEncaisse - gPercevoir);
+  const clsG = ecartG < 0 ? "rouge" : ecartG > 0 ? "orange" : "vert";
+  const resume = `
+    <h2>Résumé général</h2>
+    <table style="width:auto">
+      <tr><td>Total à percevoir</td><td><b>${argent(gPercevoir)}</b></td></tr>
+      <tr><td>Total encaissé</td><td><b>${argent(gEncaisse)}</b>${nonSaisis ? ` (${nonSaisis} volet(s) non saisi(s))` : ""}</td></tr>
+      <tr><td>Écart de caisse total</td><td>${nonSaisis ? "—" : `<span class="${clsG}">${ecartG > 0 ? "+" : ""}${argent(ecartG)}</span>`}</td></tr>
+      <tr><td>Total des manquants</td><td class="rouge">${fmt(gManqQ)} unité(s) — ${argent(gManqM)}</td></tr>
+      <tr><td>Montant total attendu</td><td><b>${argent(gAttendu)}</b></td></tr>
+    </table>
+    <div class="signature"><span>Établi par : ____________________</span><span>Vérifié par : ____________________</span></div>`;
+
+  document.getElementById("rapport").innerHTML = `
+    <h1>Rapport de stock — Journée du ${dateFr(etat.jour)}</h1>
+    <div class="sous-titre">Édité le ${maintenant}</div>
+    ${statut}${volets}${resume}`;
+}
+
+function lancerImpression(nomFichier) {
+  const ancienTitre = document.title;
+  document.title = nomFichier;   // nom proposé pour le fichier PDF
+  const retablir = () => { document.title = ancienTitre; window.removeEventListener("afterprint", retablir); };
+  window.addEventListener("afterprint", retablir);
+  setTimeout(() => window.print(), 50);
+}
+
+function exporterPDF() {
+  construireRapport();
+  lancerImpression(`rapport-stock-${etat.jour}`);
+}
+
+/* ---------- Fiche papier (à remplir à la main) ---------- */
+function ouvrirFiche() {
+  document.getElementById("fiche-volets").innerHTML = etat.volets.map(v =>
+    `<label><input type="checkbox" value="${v.id}" checked> ${echap(v.nom)} (${v.produits.length} produit(s))</label>`
+  ).join("");
+  document.getElementById("dialFiche").showModal();
+}
+
+function construireFiche(opts) {
+  const ligneVide = "&nbsp;";
+  const volets = etat.volets.filter(v => opts.volets.includes(v.id));
+  const dateTxt = opts.date ? dateFr(etat.jour) : "____ / ____ / ________";
+
+  const blocs = volets.map(v => {
+    let n = 0;
+    const lignes = v.produits.map(p => `
+      <tr>
+        <td class="num">${++n}</td>
+        <td class="col-produit"><b>${echap(p.nom)}</b></td>
+        <td class="prerempli">${opts.prix ? argent(nb(p.prix)) : ligneVide}</td>
+        <td class="prerempli">${opts.stock ? fmt(nb(p.stock)) : ligneVide}</td>
+        <td></td><td></td><td></td><td></td><td></td><td></td>
+      </tr>`).join("");
+    const vides = Array.from({ length: opts.vides }, () =>
+      `<tr><td class="num">${++n}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`
+    ).join("");
+
+    return `
+      <div class="fiche-volet ${opts.saut ? "saut" : ""}">
+        <h1>Fiche de stock — ${echap(v.nom)}</h1>
+        <div class="entete-fiche">
+          <span class="champ-main">Date : <b>${dateTxt}</b></span>
+          <span class="champ-main">Nom du vendeur : ______________________________</span>
+        </div>
+        <table class="fiche">
+          <thead><tr>
+            <th class="num">N°</th><th class="col-produit">Produit</th><th>Prix unitaire</th>
+            <th>Stock courant<br><small>début de journée</small></th>
+            <th>Entrées<br><small>reçues</small></th>
+            <th>Qté vendue</th>
+            <th>Manquant<br><small>disparu / cassé</small></th>
+            <th>Reste<br><small>stock + entrées − vendu − manquant</small></th>
+            <th>Montant à percevoir<br><small>vendu × prix</small></th>
+            <th>Observations</th>
+          </tr></thead>
+          <tbody>${lignes}${vides}</tbody>
+          <tfoot><tr><td></td><td>TOTAL</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tfoot>
+        </table>
+        <div class="bas-fiche">
+          <div>Total à percevoir :</div>
+          <div>Montant réellement encaissé :</div>
+          <div>Écart de caisse (encaissé − à percevoir) :</div>
+        </div>
+        <div class="consigne">Reste = Stock courant + Entrées − Qté vendue − Manquant &nbsp;•&nbsp; Montant à percevoir = Qté vendue × Prix unitaire</div>
+        <div class="signature"><span>Signature du vendeur : ____________________</span><span>Vérifié par : ____________________</span></div>
+      </div>`;
+  }).join("");
+
+  document.getElementById("rapport").innerHTML = blocs;
+}
+
+function imprimerFiche() {
+  const opts = {
+    volets: [...document.querySelectorAll("#fiche-volets input:checked")].map(i => i.value),
+    prix: document.getElementById("fiche-prix").checked,
+    stock: document.getElementById("fiche-stock").checked,
+    date: document.getElementById("fiche-date").checked,
+    saut: document.getElementById("fiche-saut").checked,
+    vides: Math.min(30, Math.max(0, Math.floor(nb(document.getElementById("fiche-vides").value))))
+  };
+  if (!opts.volets.length) return alert("Choisissez au moins un volet.");
+  document.getElementById("dialFiche").close();
+  construireFiche(opts);
+  lancerImpression(`fiche-stock-${opts.date ? etat.jour : "vierge"}`);
+}
+
+function exporterHistoriqueCSV() {
+  const lignes = [["Date", "Volet", "À percevoir", "Encaissé", "Écart de caisse", "Manquants (qté)", "Montant manquant"]];
+  etat.historique.forEach(j => j.volets.forEach(v =>
+    lignes.push([dateFr(j.date), v.nom, v.aPercevoir, v.encaisse ?? "—", v.ecart ?? "—", v.manquant, v.montantManquant])));
+  telecharger(`historique-stock-${aujourdhui()}.csv`, versCSV(lignes), "text/csv;charset=utf-8");
+}
+
+/* ---------- Fichier de données sur le PC ----------
+   Chrome / Edge sur ordinateur : l'application écrit automatiquement toutes
+   les données dans un fichier .json choisi par l'utilisateur. */
+var fichierHandle = null;        // fichier lié
+var fichierAutorise = false;     // autorisation d'écriture accordée
+var ecritureTimer = null;
+var fileEcritures = Promise.resolve();
+var derniereEcriture = null;
+var erreurFichier = null;
+const FS_OK = typeof window.showSaveFilePicker === "function" && typeof window.showOpenFilePicker === "function";
+const TYPES_JSON = [{ description: "Données de stock", accept: { "application/json": [".json"] } }];
+
+/* Petite base IndexedDB pour se souvenir du fichier lié entre deux ouvertures */
+function idb(mode, action) {
+  return new Promise((ok, ko) => {
+    const req = indexedDB.open("gestion-stock", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("cfg");
+    req.onerror = () => ko(req.error);
+    req.onsuccess = () => {
+      const tx = req.result.transaction("cfg", mode);
+      const r = action(tx.objectStore("cfg"));
+      tx.oncomplete = () => { req.result.close(); ok(r ? r.result : undefined); };
+      tx.onerror = () => ko(tx.error);
+    };
+  });
+}
+const memoriserHandle = h => idb("readwrite", s => h ? s.put(h, "fichier") : s.delete("fichier"));
+const lireHandle = () => idb("readonly", s => s.get("fichier"));
+
+function heure(d) { return d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "medium" }); }
+
+function planifierEcritureFichier() {
+  if (!fichierHandle || !fichierAutorise) { afficherBarreFichier(); return; }
+  clearTimeout(ecritureTimer);
+  ecritureTimer = setTimeout(ecrireFichier, 400);
+  afficherBarreFichier();
+}
+
+function ecrireFichier() {
+  clearTimeout(ecritureTimer);
+  ecritureTimer = null;
+  fileEcritures = fileEcritures.then(async () => {
+    try {
+      const w = await fichierHandle.createWritable();
+      await w.write(JSON.stringify(etat, null, 2));
+      await w.close();
+      derniereEcriture = new Date();
+      erreurFichier = null;
+    } catch (e) {
+      erreurFichier = e.message || String(e);
+      if (e.name === "NotAllowedError") fichierAutorise = false;
+    }
+    afficherBarreFichier();
+  });
+  return fileEcritures;
+}
+
+async function lireFichier(h) {
+  const texte = await (await h.getFile()).text();
+  if (!texte.trim()) return null;                       // fichier neuf, vide
+  const d = JSON.parse(texte);
+  if (!d || !Array.isArray(d.volets)) throw new Error("Ce fichier ne contient pas des données de stock.");
+  return d;
+}
+
+/* Remplace les données affichées par d. source = "fichier" ou "nuage" (d'où viennent les données) */
+function appliquerDonnees(d, source) {
+  const actif = etat && etat.actif;
+  etat = normaliser(d);
+  if (actif && etat.volets.some(v => v.id === actif)) etat.actif = actif;   // garder l'onglet ouvert
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
+  toutAfficher();
+  if (source !== "fichier") planifierEcritureFichier();
+  if (source !== "nuage") planifierSynchro();
+}
+
+/* Compare le fichier et le navigateur, garde la version la plus récente */
+async function synchroniserAvecFichier() {
+  const d = await lireFichier(fichierHandle);
+  if (!d) return ecrireFichier();
+  const tFichier = d.modifieLe || 0, tNav = etat.modifieLe || 0;
+  if (tNav > tFichier) {
+    const garderNav = confirm(
+      `Les données de ce navigateur sont plus récentes que le fichier « ${fichierHandle.name} ».\n\n` +
+      `Navigateur : modifié le ${heure(new Date(tNav))}\n` +
+      `Fichier : modifié le ${tFichier ? heure(new Date(tFichier)) : "date inconnue"}\n\n` +
+      `OK = garder les données du navigateur (le fichier sera mis à jour)\n` +
+      `Annuler = charger les données du fichier`);
+    if (garderNav) return ecrireFichier();
+  }
+  appliquerDonnees(d, "fichier");
+  derniereEcriture = tFichier ? new Date(tFichier) : null;
+  afficherBarreFichier();
+}
+
+async function creerFichierDonnees() {
+  try {
+    const h = await window.showSaveFilePicker({ suggestedName: "gestion-stock-donnees.json", types: TYPES_JSON });
+    fichierHandle = h; fichierAutorise = true;
+    await memoriserHandle(h);
+    await ecrireFichier();
+    alert(`Les données seront maintenant enregistrées automatiquement dans « ${h.name} ».`);
+  } catch (e) {
+    if (e.name !== "AbortError") alert("Impossible de créer le fichier : " + e.message);
+  }
+}
+
+async function ouvrirFichierDonnees() {
+  try {
+    const [h] = await window.showOpenFilePicker({ types: TYPES_JSON, multiple: false });
+    if (await h.requestPermission({ mode: "readwrite" }) !== "granted")
+      return alert("Le navigateur n'a pas reçu l'autorisation d'écrire dans ce fichier.");
+    const d = await lireFichier(h);
+    if (d && !confirm(`Charger les données de « ${h.name} » ?\nLes données affichées actuellement seront remplacées.`)) return;
+    fichierHandle = h; fichierAutorise = true;
+    await memoriserHandle(h);
+    if (d) { appliquerDonnees(d, "fichier"); derniereEcriture = d.modifieLe ? new Date(d.modifieLe) : null; }
+    else await ecrireFichier();
+    afficherBarreFichier();
+  } catch (e) {
+    if (e.name !== "AbortError") alert("Impossible d'ouvrir le fichier : " + e.message);
+  }
+}
+
+async function reconnecterFichier() {
+  try {
+    if (await fichierHandle.requestPermission({ mode: "readwrite" }) !== "granted") return;
+    fichierAutorise = true;
+    erreurFichier = null;
+    await synchroniserAvecFichier();
+  } catch (e) {
+    erreurFichier = e.name === "NotFoundError"
+      ? `Le fichier « ${fichierHandle.name} » est introuvable (déplacé ou supprimé).`
+      : (e.message || String(e));
+    afficherBarreFichier();
+  }
+}
+
+async function delierFichier() {
+  if (!confirm("Ne plus enregistrer dans ce fichier ?\n(Le fichier n'est pas supprimé du PC, les données restent aussi dans le navigateur.)")) return;
+  fichierHandle = null; fichierAutorise = false; erreurFichier = null; derniereEcriture = null;
+  await memoriserHandle(null);
+  afficherBarreFichier();
+}
+
+function afficherBarreFichier() {
+  const barre = document.getElementById("barreFichier");
+  const msg = document.getElementById("fichierMsg");
+  const btns = document.getElementById("fichierBoutons");
+  const choisir = `<button onclick="creerFichierDonnees()">Créer un fichier sur le PC</button>
+                   <button onclick="ouvrirFichierDonnees()">Ouvrir un fichier existant</button>`;
+
+  if (!FS_OK && nuageConnecte()) {
+    barre.className = "cache";            // téléphone synchronisé : la barre « fichier » est inutile
+  } else if (!FS_OK) {
+    barre.className = "attention";
+    msg.textContent = "Ce navigateur ne peut pas enregistrer directement dans un fichier du PC (possible avec Chrome ou Edge sur ordinateur). Utilisez « Sauvegarder » régulièrement.";
+    btns.innerHTML = "";
+  } else if (!fichierHandle && nuageConnecte()) {
+    barre.className = "info";
+    msg.textContent = "Optionnel : garder aussi une copie dans un fichier sur ce PC :";
+    btns.innerHTML = choisir;
+  } else if (!fichierHandle) {
+    barre.className = "attention";
+    msg.textContent = "Données gardées uniquement dans le navigateur. Liez un fichier pour les enregistrer sur le PC :";
+    btns.innerHTML = choisir;
+  } else if (erreurFichier) {
+    barre.className = "erreur";
+    msg.textContent = `Erreur avec le fichier « ${fichierHandle.name} » : ${erreurFichier}`;
+    btns.innerHTML = `<button onclick="reconnecterFichier()">Réessayer</button>` + choisir;
+  } else if (!fichierAutorise) {
+    barre.className = "attention";
+    msg.textContent = `Fichier « ${fichierHandle.name} » : cliquez sur « Reconnecter » pour autoriser l'enregistrement sur le PC.`;
+    btns.innerHTML = `<button class="principal" onclick="reconnecterFichier()">Reconnecter le fichier</button>
+                      <button onclick="delierFichier()">Délier</button>`;
+  } else {
+    barre.className = "ok";
+    msg.textContent = `Enregistré sur le PC dans « ${fichierHandle.name} »` +
+      (ecritureTimer ? " — enregistrement…" : derniereEcriture ? ` — dernier enregistrement : ${heure(derniereEcriture)}` : "");
+    btns.innerHTML = `<button onclick="ouvrirFichierDonnees()">Ouvrir un autre fichier</button>
+                      <button onclick="creerFichierDonnees()">Nouveau fichier</button>
+                      <button onclick="delierFichier()">Délier</button>`;
+  }
+}
+
+async function initFichier() {
+  if (FS_OK) {
+    try { fichierHandle = (await lireHandle()) || null; } catch { fichierHandle = null; }
+    if (fichierHandle) {
+      try { fichierAutorise = (await fichierHandle.queryPermission({ mode: "readwrite" })) === "granted"; }
+      catch { fichierAutorise = false; }
+      if (fichierAutorise) await reconnecterFichier();
+    }
+  }
+  afficherBarreFichier();
+}
+
+/* ---------- Synchronisation PC / téléphone par internet (Firebase) ----------
+   Utilise directement les API web de Firebase (aucune bibliothèque à charger).
+   - Authentification : e-mail + mot de passe (le même sur le PC et le téléphone)
+   - Données : users/{uid}/donnees/etat  (stock, volets, encaissé…)
+               users/{uid}/donnees/h-AAAA-MM  (historique, un document par mois)
+   Règle de synchro : on compare la version locale, la version en ligne et la
+   dernière version synchronisée (« base ») pour savoir qui a changé. */
+const CLE_NUAGE = "gestion-stock-nuage";
+var nuage;
+try { nuage = JSON.parse(localStorage.getItem(CLE_NUAGE)) || {}; } catch { nuage = {}; }
+var nuageTimer = null, nuageEnCours = false, nuageRelancer = false;
+var nuageStatut = "", nuageErreur = null;
+
+function sauverNuage() { localStorage.setItem(CLE_NUAGE, JSON.stringify(nuage)); }
+function nuageConnecte() { return !!(nuage.apiKey && nuage.projectId && nuage.refreshToken && nuage.uid); }
+
+function lireConfigFirebase(texte) {
+  const prendre = cle => (texte.match(new RegExp(`["']?${cle}["']?\\s*[:=]\\s*["']([^"']+)["']`)) || [])[1];
+  return { apiKey: prendre("apiKey"), projectId: prendre("projectId") };
+}
+
+const MESSAGES_FIREBASE = {
+  EMAIL_EXISTS: "Ce compte existe déjà : utilisez « Se connecter ».",
+  EMAIL_NOT_FOUND: "E-mail ou mot de passe incorrect.",
+  INVALID_PASSWORD: "E-mail ou mot de passe incorrect.",
+  INVALID_LOGIN_CREDENTIALS: "E-mail ou mot de passe incorrect.",
+  INVALID_EMAIL: "Adresse e-mail invalide.",
+  WEAK_PASSWORD: "Mot de passe trop court (6 caractères minimum).",
+  OPERATION_NOT_ALLOWED: "La connexion par e-mail/mot de passe n'est pas activée dans Firebase (étape 3 du guide).",
+  CONFIGURATION_NOT_FOUND: "L'authentification n'est pas activée dans Firebase (étape 3 du guide).",
+  TOO_MANY_ATTEMPTS_TRY_LATER: "Trop de tentatives, réessayez plus tard.",
+  USER_DISABLED: "Ce compte a été désactivé.",
+  TOKEN_EXPIRED: "Session expirée : reconnectez-vous.",
+  INVALID_REFRESH_TOKEN: "Session expirée : reconnectez-vous.",
+  PERMISSION_DENIED: "Accès refusé : vérifiez les règles Firestore (étape 5 du guide).",
+  NOT_FOUND: "Base Firestore introuvable : vérifiez qu'elle est créée (étape 4 du guide)."
+};
+
+class ErreurNuage extends Error {
+  constructor(code, message, statut, brut) { super(message); this.code = code; this.statut = statut; this.brut = brut || message; }
+}
+
+async function appelJSON(url, options) {
+  let r;
+  try { r = await fetch(url, options); }
+  catch { throw new ErreurNuage("HORS_LIGNE", "Pas de connexion internet."); }
+  const texte = await r.text();
+  let corps = null;
+  try { corps = texte ? JSON.parse(texte) : null; } catch {}
+  if (r.ok) return corps;
+
+  const err = (corps && corps.error) || {};
+  const brut = String(err.message || err.status || `Erreur ${r.status}`);
+  const statut = String(err.status || "");
+  const codeMsg = brut.split(/[ :]/)[0];                    // ex : "WEAK_PASSWORD : ..." → WEAK_PASSWORD
+  let code = MESSAGES_FIREBASE[codeMsg] ? codeMsg : (statut || codeMsg);
+  let msg;
+  if (/database.*does not exist/i.test(brut)) { code = "BASE_ABSENTE"; msg = MESSAGES_FIREBASE.NOT_FOUND; }
+  else if (code === "NOT_FOUND") msg = brut;                // simple document absent
+  else msg = MESSAGES_FIREBASE[code] || brut;
+  if (["FAILED_PRECONDITION", "ALREADY_EXISTS", "ABORTED"].includes(statut)) code = "CONFLIT_ECRITURE";
+  throw new ErreurNuage(code, msg, r.status, brut);
+}
+
+/* --- Authentification --- */
+async function connecterNuage(creer) {
+  const cfg = lireConfigFirebase(document.getElementById("nuageConfig").value);
+  const email = document.getElementById("nuageEmail").value.trim();
+  const mdp = document.getElementById("nuageMdp").value;
+  if (!cfg.apiKey || !cfg.projectId) return alert("Configuration incomplète : collez tout le bloc firebaseConfig (il doit contenir apiKey et projectId).");
+  if (!email || !mdp) return alert("Saisissez l'e-mail et le mot de passe.");
+  try {
+    const r = await appelJSON(
+      `https://identitytoolkit.googleapis.com/v1/accounts:${creer ? "signUp" : "signInWithPassword"}?key=${encodeURIComponent(cfg.apiKey)}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: mdp, returnSecureToken: true }) });
+    const memeCompte = nuage.uid === r.localId && nuage.projectId === cfg.projectId;
+    nuage = {
+      apiKey: cfg.apiKey, projectId: cfg.projectId, email: r.email || email, uid: r.localId,
+      idToken: r.idToken, refreshToken: r.refreshToken, expire: Date.now() + Number(r.expiresIn || 3600) * 1000,
+      base: memeCompte ? nuage.base || 0 : 0, moisHash: memeCompte ? nuage.moisHash || {} : {}, moisDistants: memeCompte ? nuage.moisDistants || [] : []
+    };
+    sauverNuage();
+    document.getElementById("nuageMdp").value = "";
+    nuageErreur = null;
+    majDialNuage(); afficherBarreFichier();
+    await synchroniser();
+    if (!nuageErreur) alert(creer ? "Compte créé. Les données de cet appareil sont maintenant en ligne." : "Connecté. Les données sont synchronisées.");
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function deconnecterNuage() {
+  if (!confirm("Arrêter la synchronisation sur cet appareil ?\n(Les données restent sur cet appareil et en ligne.)")) return;
+  const garder = { apiKey: nuage.apiKey, projectId: nuage.projectId, email: nuage.email };
+  nuage = garder; sauverNuage();
+  nuageErreur = null; nuageStatut = "";
+  majDialNuage(); afficherBarreNuage(); afficherBarreFichier();
+}
+
+async function jeton() {
+  if (nuage.idToken && nuage.expire > Date.now() + 60000) return nuage.idToken;
+  const r = await appelJSON(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(nuage.apiKey)}`, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(nuage.refreshToken) });
+  nuage.idToken = r.id_token; nuage.refreshToken = r.refresh_token;
+  nuage.expire = Date.now() + Number(r.expires_in || 3600) * 1000;
+  sauverNuage();
+  return nuage.idToken;
+}
+
+/* --- Accès Firestore --- */
+function racineDocs() { return `projects/${nuage.projectId}/databases/(default)/documents`; }
+function nomDoc(id) { return `${racineDocs()}/users/${nuage.uid}/donnees/${id}`; }
+const URL_FS = "https://firestore.googleapis.com/v1/";
+
+async function appelFS(chemin, corps, methode) {
+  const options = t => ({
+    method: methode || (corps ? "POST" : "GET"),
+    headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" },
+    body: corps ? JSON.stringify(corps) : undefined });
+  try { return await appelJSON(URL_FS + chemin, options(await jeton())); }
+  catch (e) {
+    if (e.statut !== 401) throw e;
+    nuage.expire = 0;                                    // jeton refusé : on le renouvelle une fois
+    return await appelJSON(URL_FS + chemin, options(await jeton()));
+  }
+}
+
+async function lireDocEtat() {
+  try {
+    const d = await appelFS(nomDoc("etat"));
+    const f = d.fields || {};
+    return {
+      updateTime: d.updateTime,
+      version: Number((f.modifieLe || {}).integerValue || 0),
+      json: (f.json || {}).stringValue || "",
+      mois: (((f.mois || {}).arrayValue || {}).values || []).map(v => v.stringValue)
+    };
+  } catch (e) {
+    if (e.code === "NOT_FOUND") return null;               // pas encore de données en ligne
+    throw e;
+  }
+}
+
+function hashTexte(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h + ":" + s.length;
+}
+
+function decouperParMois(historique) {
+  const mois = {};
+  historique.forEach(j => { const m = String(j.date).slice(0, 7); (mois[m] = mois[m] || []).push(j); });
+  return mois;
+}
+
+async function telechargerEnLigne(docEtat) {
+  const principal = JSON.parse(docEtat.json);
+  let historique = [];
+  const moisHash = {};
+  if (docEtat.mois.length) {
+    const r = await appelFS(`${racineDocs()}:batchGet`, { documents: docEtat.mois.map(m => nomDoc("h-" + m)) });
+    const parMois = {};
+    (r || []).forEach(x => {
+      if (!x.found) return;
+      const m = x.found.name.split("/h-").pop();
+      const txt = ((x.found.fields || {}).json || {}).stringValue || "[]";
+      parMois[m] = JSON.parse(txt);
+      moisHash[m] = hashTexte(txt);
+    });
+    Object.keys(parMois).sort().forEach(m => historique = historique.concat(parMois[m]));
+  }
+  principal.historique = historique;
+  principal.modifieLe = docEtat.version;
+  return { donnees: principal, moisHash };
+}
+
+async function envoyerEnLigne(docEtat) {
+  const version = etat.modifieLe || Date.now();
+  if (!etat.modifieLe) { etat.modifieLe = version; enregistrerVueSeulement(); }
+  const { historique, actif, ...principal } = etat;
+  const jsonPrincipal = JSON.stringify(principal);
+  if (jsonPrincipal.length > 900000) throw new ErreurNuage("TROP_GROS", "Données trop volumineuses pour la synchronisation.");
+
+  const mois = decouperParMois(historique);
+  const listeMois = Object.keys(mois).sort();
+  const writes = [];
+  const nouveauxHash = {};
+  listeMois.forEach(m => {
+    const txt = JSON.stringify(mois[m]);
+    nouveauxHash[m] = hashTexte(txt);
+    if (nuage.moisHash[m] !== nouveauxHash[m] || !(docEtat && docEtat.mois.includes(m)))
+      writes.push({ update: { name: nomDoc("h-" + m), fields: { json: { stringValue: txt } } } });
+  });
+  ((docEtat && docEtat.mois) || []).filter(m => !mois[m]).forEach(m => writes.push({ delete: nomDoc("h-" + m) }));
+
+  // Le document principal est écrit en dernier, avec une condition : il ne doit pas avoir
+  // changé depuis notre lecture (sinon un autre appareil vient d'écrire → on resynchronise).
+  writes.push({
+    update: { name: nomDoc("etat"), fields: {
+      json: { stringValue: jsonPrincipal },
+      modifieLe: { integerValue: String(version) },
+      mois: { arrayValue: { values: listeMois.map(m => ({ stringValue: m })) } }
+    } },
+    currentDocument: docEtat ? { updateTime: docEtat.updateTime } : { exists: false }
+  });
+  await appelFS(`${racineDocs()}:commit`, { writes });
+  nuage.base = version; nuage.moisHash = nouveauxHash; nuage.moisDistants = listeMois;
+  sauverNuage();
+}
+
+function etatVide(e) { return !e.historique.length && e.volets.every(v => !v.produits.length); }
+
+/* --- Synchronisation --- */
+function planifierSynchro() {
+  if (!nuageConnecte()) return;
+  clearTimeout(nuageTimer);
+  nuageTimer = setTimeout(synchroniser, 1500);
+  nuageStatut = "attente";
+  afficherBarreNuage();
+}
+
+async function synchroniser() {
+  clearTimeout(nuageTimer); nuageTimer = null;
+  if (!nuageConnecte()) { afficherBarreNuage(); return; }
+  if (nuageEnCours) { nuageRelancer = true; return; }
+  nuageEnCours = true; nuageStatut = "encours"; afficherBarreNuage();
+  try {
+    for (let essai = 0; essai < 3; essai++) {
+      try { await synchroUneFois(); break; }
+      catch (e) { if (e.code !== "CONFLIT_ECRITURE" || essai === 2) throw e; }
+    }
+    nuageErreur = null; nuageStatut = "ok"; nuage.derniereSynchro = Date.now(); sauverNuage();
+  } catch (e) {
+    nuageErreur = e;
+    nuageStatut = e.code === "HORS_LIGNE" ? "horsligne" : "erreur";
+  } finally {
+    nuageEnCours = false;
+    afficherBarreNuage();
+    if (nuageRelancer) { nuageRelancer = false; planifierSynchro(); }
+  }
+}
+
+async function synchroUneFois() {
+  const distant = await lireDocEtat();
+  const local = etat.modifieLe || 0;
+  const base = nuage.base || 0;
+
+  if (!distant) {                                         // rien en ligne : on envoie
+    if (!etatVide(etat) || local) await envoyerEnLigne(null);
+    return;
+  }
+  if (distant.version === local) { nuage.base = local; sauverNuage(); return; }   // déjà identiques
+
+  const distantAChange = distant.version !== base;
+  const localAChange = local !== base;
+
+  if (distantAChange && localAChange && !(base === 0 && etatVide(etat))) {
+    const garderLocal = confirm(
+      "Les données ont été modifiées à la fois sur cet appareil ET sur un autre appareil.\n\n" +
+      `Cet appareil : modifié le ${local ? heure(new Date(local)) : "?"}\n` +
+      `Autre appareil (en ligne) : modifié le ${heure(new Date(distant.version))}\n\n` +
+      "OK = garder les données de CET appareil (elles remplacent celles en ligne)\n" +
+      "Annuler = charger les données de l'AUTRE appareil (celles de cet appareil sont remplacées)");
+    if (garderLocal) return envoyerEnLigne(distant);
+  } else if (!distantAChange) {
+    return envoyerEnLigne(distant);                        // seul cet appareil a changé
+  }
+  const { donnees, moisHash } = await telechargerEnLigne(distant);   // seul l'autre appareil a changé
+  appliquerDonnees(donnees, "nuage");
+  nuage.base = distant.version; nuage.moisHash = moisHash; nuage.moisDistants = distant.mois;
+  sauverNuage();
+}
+
+/* --- Interface --- */
+function ouvrirNuage() {
+  const t = document.getElementById("nuageConfig");
+  if (nuage.apiKey && !t.value) t.value = `const firebaseConfig = {\n  apiKey: "${nuage.apiKey}",\n  projectId: "${nuage.projectId}"\n};`;
+  if (nuage.email) document.getElementById("nuageEmail").value = nuage.email;
+  majDialNuage();
+  document.getElementById("dialNuage").showModal();
+}
+
+function majDialNuage() {
+  const co = nuageConnecte();
+  const bloc = document.getElementById("nuageConnecte");
+  bloc.style.display = co ? "" : "none";
+  bloc.textContent = co ? `Connecté avec ${nuage.email} (projet ${nuage.projectId}). La synchronisation est automatique.` : "";
+  document.getElementById("nuageFormulaire").style.display = co ? "none" : "";
+  document.getElementById("nuageGuide").open = !co && !nuage.apiKey;
+  document.getElementById("btnConnexion").style.display = co ? "none" : "";
+  document.getElementById("btnCreerCompte").style.display = co ? "none" : "";
+  document.getElementById("btnDeconnexion").style.display = co ? "" : "none";
+  document.getElementById("btnCopierConfig").style.display = nuage.apiKey || !co ? "" : "none";
+}
+
+async function copierConfigNuage() {
+  const cfg = nuage.apiKey ? nuage : lireConfigFirebase(document.getElementById("nuageConfig").value);
+  if (!cfg.apiKey || !cfg.projectId) return alert("Collez d'abord la configuration Firebase.");
+  const texte = `const firebaseConfig = {\n  apiKey: "${cfg.apiKey}",\n  projectId: "${cfg.projectId}"\n};`;
+  try { await navigator.clipboard.writeText(texte); alert("Configuration copiée. Collez-la dans WhatsApp / e-mail pour l'envoyer au téléphone."); }
+  catch { prompt("Copiez ce texte :", texte.replace(/\n\s*/g, " ")); }
+}
+
+function afficherBarreNuage() {
+  const barre = document.getElementById("barreNuage");
+  const msg = document.getElementById("nuageMsg");
+  const btns = document.getElementById("nuageBoutons");
+  const btnParam = `<button onclick="ouvrirNuage()">Paramètres</button>`;
+  const derniere = nuage.derniereSynchro ? ` — dernière synchro : ${heure(new Date(nuage.derniereSynchro))}` : "";
+
+  if (!nuageConnecte()) {
+    barre.className = "attention";
+    msg.textContent = nuage.apiKey
+      ? "Synchronisation PC / téléphone arrêtée (non connecté)."
+      : "Synchronisation PC / téléphone par internet non activée.";
+    btns.innerHTML = `<button class="principal" onclick="ouvrirNuage()">${nuage.apiKey ? "Se connecter" : "Activer"}</button>`;
+  } else if (nuageStatut === "encours" || nuageStatut === "attente") {
+    barre.className = "info";
+    msg.textContent = `Synchronisation en cours… (${nuage.email})`;
+    btns.innerHTML = btnParam;
+  } else if (nuageStatut === "horsligne") {
+    barre.className = "attention";
+    msg.textContent = "Hors ligne : les modifications restent sur cet appareil et seront envoyées au retour d'internet" + derniere;
+    btns.innerHTML = `<button onclick="synchroniser()">Réessayer</button>` + btnParam;
+  } else if (nuageStatut === "erreur") {
+    barre.className = "erreur";
+    msg.textContent = "Erreur de synchronisation : " + (nuageErreur ? nuageErreur.message : "inconnue");
+    btns.innerHTML = `<button onclick="synchroniser()">Réessayer</button>` + btnParam;
+  } else {
+    barre.className = "ok";
+    msg.textContent = `Synchronisé PC / téléphone (${nuage.email})` + derniere;
+    btns.innerHTML = `<button onclick="synchroniser()">Synchroniser</button>` + btnParam;
+  }
+}
+
+/* Vérifier les changements de l'autre appareil : au retour sur l'application,
+   au retour d'internet, et toutes les 30 secondes */
+document.addEventListener("visibilitychange", () => { if (!document.hidden) synchroniser(); });
+window.addEventListener("online", () => synchroniser());
+setInterval(() => { if (!document.hidden && !document.querySelector("dialog[open]")) synchroniser(); }, 30000);
+
+/* Ne pas fermer la page avant la fin d'un enregistrement en attente */
+window.addEventListener("beforeunload", e => {
+  const attente = ecritureTimer || nuageTimer;
+  if (ecritureTimer) ecrireFichier();
+  if (nuageTimer) synchroniser();
+  if (attente) { e.preventDefault(); e.returnValue = ""; }
+});
+
+/* Fonctionnement hors ligne + installation sur l'écran d'accueil (uniquement quand le site est en ligne) */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+toutAfficher();
+afficherBarreNuage();
+initFichier().then(() => synchroniser());
+</script>
+</body>
+</html>
