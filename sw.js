@@ -1,7 +1,7 @@
 /* Service worker : permet d'ouvrir l'application sans internet.
    Stratégie « réseau d'abord » : si internet est disponible, on prend toujours
    la dernière version publiée ; sinon on utilise la copie gardée en cache. */
-const CACHE = "gestion-stock-v1";
+const CACHE = "gestion-stock-v2";
 const FICHIERS = ["./", "./index.html", "./manifest.webmanifest", "./icone.svg", "./icone-192.png", "./icone-512.png"];
 
 self.addEventListener("install", e => {
