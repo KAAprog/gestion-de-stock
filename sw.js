@@ -1,8 +1,8 @@
 /* Service worker : permet d'ouvrir l'application sans internet.
    Stratégie « réseau d'abord » : si internet est disponible, on prend toujours
    la dernière version publiée ; sinon on utilise la copie gardée en cache. */
-const CACHE = "gestion-stock-v2";
-const FICHIERS = ["./", "./index.html", "./manifest.webmanifest", "./icone.svg", "./icone-192.png", "./icone-512.png"];
+const CACHE = "gestion-stock-v3";
+const FICHIERS = ["./", "./index.html", "./manifest.webmanifest", "./icone.svg", "./icone-192.png", "./icone-512.png", "./vendor/pdf.min.js", "./vendor/pdf.worker.min.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));

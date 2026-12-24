@@ -94,6 +94,17 @@
   #dialPrecedent .info-prec { font-size: 0.85rem; color: #444; margin-bottom: 8px; line-height: 1.4; }
   #dialPrecedent .boutons-prec { display: flex; flex-wrap: wrap; gap: 6px; }
   #dialPrecedent .vide-prec { color: #666; font-size: 0.9rem; padding: 8px 0; }
+
+  /* Fenêtre d'aperçu avant import PDF */
+  #dialImportPDF { width: min(520px, 95vw); }
+  #dialImportPDF .champ-imp { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #dialImportPDF .champ-imp label { font-size: 0.9rem; font-weight: 600; }
+  #dialImportPDF .champ-imp input { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; }
+  #dialImportPDF .resume-imp { background: var(--gris); border: 1px solid var(--bord); border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.5; margin: 10px 0 12px; max-height: 45vh; overflow-y: auto; }
+  #dialImportPDF .resume-imp ul { margin: 4px 0 0; padding-left: 18px; }
+  #tableStock input[data-champ="reste"] { background: #fafbfc; font-weight: 600; }
+  #tableStock input[data-champ="reste"].erreur { color: var(--rouge); background: var(--rouge-clair); border-color: var(--rouge); }
+  #tableStock input[data-champ="vendu"].auto-maj, #tableStock input[data-champ="reste"].auto-maj { border-color: var(--bleu); background: var(--bleu-clair); }
   button { font: inherit; cursor: pointer; border: 1px solid var(--bord); background: #fff; color: var(--texte); border-radius: 6px; padding: 6px 10px; }
   button:hover { filter: brightness(0.95); }
   button.principal { background: var(--bleu); color: #fff; border-color: var(--bleu); }
@@ -241,11 +252,11 @@
     <button onclick="changerDevise()" title="Changer la devise">Devise</button>
     <button onclick="exporterCSV()" title="Exporter la journée en Excel (CSV)">Excel</button>
     <button onclick="sauvegarder()" title="Télécharger une sauvegarde complète (.json)">Sauvegarder</button>
-    <button onclick="document.getElementById('fichier').click()" title="Restaurer depuis un fichier (.json)">Restaurer</button>
+    <button onclick="document.getElementById('fichier').click()" title="Importer / restaurer un fichier JSON ou PDF">Importer</button>
     <button onclick="ouvrirPrecedent()" title="Télécharger un fichier ou une journée précédente">Précédent</button>
     <button onclick="exporterPDF()" title="Exporter le rapport PDF"><b>PDF</b></button>
     <button onclick="ouvrirFiche()" title="Imprimer les fiches papier"><b>Fiche</b></button>
-    <input type="file" id="fichier" accept=".json,application/json" hidden onchange="restaurer(this)">
+    <input type="file" id="fichier" accept=".json,.pdf,application/json,application/pdf" hidden onchange="restaurer(this)">
   </div>
 </header>
 
@@ -275,9 +286,9 @@
             <th>Stock courant<small>début de journée</small></th>
             <th>Entrées<small>réappro. du jour</small></th>
             <th>Prix unitaire</th>
-            <th>Qté vendue</th>
+            <th>Qté vendue<small>auto ↔ reste</small></th>
             <th>Manquant<small>disparu / cassé</small></th>
-            <th>Reste</th>
+            <th>Reste<small>auto ↔ vendu</small></th>
             <th>Montant à percevoir<small>vendu × prix</small></th>
             <th>Montant manquant<small>manquant × prix</small></th>
             <th>Montant total attendu<small>stock × prix − à percevoir</small></th>
@@ -411,7 +422,7 @@
   <p class="note">
     <b>Calculs :</b><br>
     Stock disponible = Stock courant + Entrées<br>
-    Reste = Stock disponible − Qté vendue − Manquant (en rouge si négatif : erreur de saisie)<br>
+    Reste = Stock disponible − Qté vendue − Manquant (et inversement : modifier le Reste calcule la Qté vendue = Stock disponible − Reste − Manquant)<br>
     Montant à percevoir = Qté vendue × Prix unitaire<br>
     Montant manquant = Manquant × Prix unitaire<br>
     Montant total attendu = (Stock disponible × Prix) − Montant à percevoir = valeur du reste + valeur du manquant<br>
@@ -440,8 +451,12 @@
       <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-entrees">−</button><input type="number" id="ed-entrees" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-entrees">+</button></div>
     </div>
     <div class="ligne-ed">
-      <label>Quantité vendue</label>
+      <label>Quantité vendue <small>auto ↔ reste</small></label>
       <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-vendu">−</button><input type="number" id="ed-vendu" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-vendu">+</button></div>
+    </div>
+    <div class="ligne-ed">
+      <label>Reste <small>auto ↔ quantité vendue</small></label>
+      <div class="compteur"><button type="button" data-pas="-1" data-cible="ed-reste">−</button><input type="number" id="ed-reste" inputmode="decimal" min="0" step="any"><button type="button" data-pas="1" data-cible="ed-reste">+</button></div>
     </div>
     <div class="ligne-ed">
       <label>Manquant <small>disparu / cassé</small></label>
@@ -488,6 +503,25 @@
     <div id="prec-contenu"></div>
     <div class="boutons-ed">
       <button type="button" onclick="document.getElementById('dialPrecedent').close()">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialImportPDF">
+  <form onsubmit="event.preventDefault(); confirmerImportPDF()" style="padding:16px">
+    <h3>Importer depuis un fichier PDF</h3>
+    <div class="champ-imp">
+      <label for="imp-pdf-date">Date</label>
+      <input type="date" id="imp-pdf-date">
+    </div>
+    <div class="champ-imp">
+      <label for="imp-pdf-devise">Devise</label>
+      <input type="text" id="imp-pdf-devise" placeholder="FCFA">
+    </div>
+    <div class="resume-imp" id="imp-pdf-resume"></div>
+    <div class="boutons-ed">
+      <button type="button" onclick="annulerImportPDF()">Annuler</button>
+      <button type="submit" class="principal">Importer</button>
     </div>
   </form>
 </dialog>
@@ -543,6 +577,7 @@ service cloud.firestore {
 
 <div id="rapport"></div>
 
+<script src="vendor/pdf.min.js"></script>
 <script>
 const CLE = "gestion-stock-v1";
 const CLE_PRECEDENT = "gestion-stock-precedent";
@@ -619,6 +654,21 @@ function donneesParDefaut() {
   };
 }
 
+function venduDepuisReste(stock, entrees, reste, manquant) {
+  const dispo = arrondi(nb(stock) + nb(entrees));
+  const brut = arrondi(dispo - nb(reste) - nb(manquant));
+  return { vendu: Math.max(0, brut), depasse: brut < 0, brut };
+}
+
+function synchroniserRestesEtat(e) {
+  if (!e || !Array.isArray(e.volets)) return;
+  e.volets.forEach(v => {
+    (Array.isArray(v.produits) ? v.produits : []).forEach(p => {
+      p.reste = calcul(p).reste;
+    });
+  });
+}
+
 /* Mise à niveau des anciennes données */
 function normaliser(e) {
   e.devise = e.devise ?? "FCFA";
@@ -631,7 +681,15 @@ function normaliser(e) {
     v.produits = Array.isArray(v.produits) ? v.produits : [];
     v.produits.forEach(p => {
       p.stock = nb(p.stock); p.entrees = nb(p.entrees); p.prix = nb(p.prix);
-      p.vendu = nb(p.vendu); p.manquant = nb(p.manquant);
+      p.manquant = nb(p.manquant);
+      const aVendu = p.vendu !== undefined && p.vendu !== null && p.vendu !== "";
+      const aReste = p.reste !== undefined && p.reste !== null && p.reste !== "";
+      if (!aVendu && aReste) {
+        p.vendu = venduDepuisReste(p.stock, p.entrees, p.reste, p.manquant).vendu;
+      } else {
+        p.vendu = nb(p.vendu);
+      }
+      p.reste = arrondi(p.stock + p.entrees - p.vendu - p.manquant);
     });
   });
   e.visiteurs = normaliserVisiteurs(e.visiteurs);
@@ -645,6 +703,7 @@ catch { etat = normaliser(donneesParDefaut()); }
 
 function memoriserPrecedent(raison) {
   try {
+    synchroniserRestesEtat(etat);
     localStorage.setItem(CLE_PRECEDENT, JSON.stringify({
       raison: raison || "Sauvegarde précédente",
       enregistreLe: Date.now(),
@@ -662,6 +721,7 @@ function lirePrecedent() {
 }
 
 function enregistrer() {
+  synchroniserRestesEtat(etat);
   etat.modifieLe = Date.now();
   try { localStorage.setItem(CLE, JSON.stringify(etat)); }
   catch { /* navigateur plein : le fichier sur le PC reste la copie de référence */ }
@@ -722,8 +782,9 @@ function afficherVueActive() {
   document.getElementById("vueVisiteurs").classList.toggle("cache", !estVis);
 }
 
-function champ(p, nom) {
-  return `<td><input type="number" inputmode="decimal" min="0" step="any" value="${p[nom] || 0}" data-champ="${nom}"></td>`;
+function champ(p, nom, val) {
+  const v = val !== undefined ? val : (p[nom] || 0);
+  return `<td><input type="number" inputmode="decimal" min="0" step="any" value="${v}" data-champ="${nom}"></td>`;
 }
 
 function afficherTableau() {
@@ -737,29 +798,48 @@ function afficherTableau() {
   if (!v.produits.length) {
     corps.innerHTML = `<tr><td colspan="11" class="vide">Aucun produit. Cliquez sur « + Ajouter un produit ».</td></tr>`;
   } else {
-    corps.innerHTML = v.produits.map(p => `
+    corps.innerHTML = v.produits.map(p => {
+      const c = calcul(p);
+      return `
       <tr data-id="${p.id}">
         <td><div class="cellule-nom"><span class="nom-produit">${echap(p.nom)}</span><button class="btn-modif" onclick="ouvrirEditeur('${p.id}')">✎ Modifier</button></div></td>
         ${champ(p, "stock")}${champ(p, "entrees")}${champ(p, "prix")}${champ(p, "vendu")}${champ(p, "manquant")}
-        <td class="calc" data-c="reste"></td>
+        ${champ(p, "reste", c.reste)}
         <td class="calc percevoir" data-c="aPercevoir"></td>
         <td class="calc manquant-val" data-c="montantManquant"></td>
         <td class="calc" data-c="attendu"></td>
         <td class="actions"><button class="danger" title="Supprimer" onclick="supprimerProduit('${p.id}')">✕</button></td>
-      </tr>`).join("");
+      </tr>`;
+    }).join("");
   }
   majCalculs();
 }
 
 function majCalculs() {
   const v = voletActif();
+  let erreursReste = 0;
   document.querySelectorAll("#corps tr[data-id]").forEach(tr => {
-    const c = calcul(v.produits.find(x => x.id === tr.dataset.id));
-    const reste = tr.querySelector('[data-c="reste"]');
-    reste.textContent = fmt(c.reste);
-    reste.classList.toggle("negatif", c.reste < 0);
-    reste.title = c.reste < 0 ? "Vendu + manquant dépassent le stock disponible : vérifiez la saisie" : "";
-    tr.classList.toggle("ligne-erreur", c.reste < 0);
+    const p = v.produits.find(x => x.id === tr.dataset.id);
+    const c = calcul(p);
+    const resteInput = tr.querySelector('input[data-champ="reste"]');
+    const venduInput = tr.querySelector('input[data-champ="vendu"]');
+    const saisieResteActive = resteInput && document.activeElement === resteInput;
+    const depasseReste = saisieResteActive && nb(resteInput.value) > arrondi(c.disponible - c.manquant);
+    const enErreur = c.reste < 0 || depasseReste;
+    if (depasseReste) erreursReste++;
+
+    if (venduInput && document.activeElement !== venduInput) venduInput.value = c.vendu;
+    if (resteInput) {
+      if (!saisieResteActive) resteInput.value = c.reste;
+      resteInput.classList.toggle("erreur", enErreur);
+      resteInput.title = c.reste < 0
+        ? "Vendu + manquant dépassent le stock disponible : vérifiez la saisie"
+        : depasseReste
+          ? "Le reste saisi dépasse le stock disponible moins les manquants"
+          : "Modifier le reste calcule automatiquement la quantité vendue";
+    }
+    if (venduInput) venduInput.title = "Modifier la quantité vendue calcule automatiquement le reste";
+    tr.classList.toggle("ligne-erreur", enErreur);
     tr.querySelector('[data-c="aPercevoir"]').textContent = argent(c.aPercevoir);
     tr.querySelector('[data-c="montantManquant"]').textContent = argent(c.montantManquant);
     tr.querySelector('[data-c="attendu"]').textContent = argent(c.attendu);
@@ -782,10 +862,12 @@ function majCalculs() {
     </tr>` : "";
 
   const alerte = document.getElementById("alerte");
-  alerte.classList.toggle("visible", t.erreurs > 0);
+  alerte.classList.toggle("visible", t.erreurs > 0 || erreursReste > 0);
   alerte.textContent = t.erreurs > 0
     ? `Attention : ${t.erreurs} produit(s) ont un reste négatif (vendu + manquant supérieur au stock disponible). Vérifiez le stock, les entrées ou les quantités vendues.`
-    : "";
+    : erreursReste > 0
+      ? `Attention : le reste saisi dépasse le stock disponible (moins les manquants). La quantité vendue a été ramenée à 0.`
+      : "";
 
   document.getElementById("caisseAPercevoir").textContent = argent(t.aPercevoir);
   afficherEcart(document.getElementById("ecart"), ecartCaisse(v));
@@ -983,19 +1065,54 @@ function afficherHistorique() {
 function toutAfficher() { afficherOnglets(); afficherVueActive(); afficherTableau(); afficherVisiteurs(); afficherHistorique(); }
 
 /* ---------- Saisies ---------- */
+function flashAutoMaj(el) {
+  if (!el) return;
+  el.classList.add("auto-maj");
+  clearTimeout(el._autoTimer);
+  el._autoTimer = setTimeout(() => el.classList.remove("auto-maj"), 600);
+}
+
 document.getElementById("corps").addEventListener("input", e => {
   const nomChamp = e.target.dataset.champ;
   if (!nomChamp) return;
-  const p = voletActif().produits.find(x => x.id === e.target.closest("tr").dataset.id);
+  const tr = e.target.closest("tr");
+  const p = voletActif().produits.find(x => x.id === tr.dataset.id);
   if (nomChamp === "nom") {
     p.nom = e.target.value;
+  } else if (nomChamp === "reste") {
+    const brut = parseFloat(String(e.target.value).replace(",", "."));
+    const res = venduDepuisReste(p.stock, p.entrees, e.target.value, p.manquant);
+    e.target.classList.toggle("erreur", brut < 0 || res.depasse);
+    p.vendu = res.vendu;
+    p.reste = calcul(p).reste;
+    const venduInput = tr.querySelector('input[data-champ="vendu"]');
+    if (venduInput) { venduInput.value = p.vendu; flashAutoMaj(venduInput); }
   } else {
     const brut = parseFloat(String(e.target.value).replace(",", "."));
     e.target.classList.toggle("erreur", brut < 0);
     p[nomChamp] = nb(e.target.value);
+    p.reste = calcul(p).reste;
+    const resteInput = tr.querySelector('input[data-champ="reste"]');
+    if (resteInput && document.activeElement !== resteInput) {
+      resteInput.value = p.reste;
+      flashAutoMaj(resteInput);
+    }
   }
   enregistrer();
   majCalculs();
+});
+
+document.getElementById("corps").addEventListener("focusout", e => {
+  if (e.target.dataset.champ === "reste") {
+    const tr = e.target.closest("tr");
+    if (!tr) return;
+    const p = voletActif().produits.find(x => x.id === tr.dataset.id);
+    if (!p) return;
+    const c = calcul(p);
+    e.target.value = c.reste;
+    e.target.classList.toggle("erreur", c.reste < 0);
+    majCalculs();
+  }
 });
 
 document.getElementById("encaisse").addEventListener("input", e => {
@@ -1078,6 +1195,10 @@ function ouvrirEditeur(pid) {
   document.getElementById("ed-devise").textContent = etat.devise;
   document.getElementById("ed-nom").value = p.nom;
   CHAMPS_ED.forEach(c => document.getElementById("ed-" + c).value = p[c] || 0);
+  const cInit = calcul(p);
+  const edReste = document.getElementById("ed-reste");
+  edReste.value = cInit.reste;
+  edReste.classList.toggle("erreur", cInit.reste < 0);
   document.getElementById("ed-supprimer").style.display = pid ? "" : "none";
   majApercu();
   document.getElementById("editeur").showModal();
@@ -1087,27 +1208,50 @@ function ouvrirEditeur(pid) {
 function lireEditeur() {
   const p = { nom: document.getElementById("ed-nom").value.trim() };
   CHAMPS_ED.forEach(c => p[c] = nb(document.getElementById("ed-" + c).value));
+  p.reste = calcul(p).reste;
   return p;
 }
 
-function majApercu() {
+function syncEditeurDepuisChamp(cibleId) {
+  const edVendu = document.getElementById("ed-vendu");
+  const edReste = document.getElementById("ed-reste");
+  const stock = nb(document.getElementById("ed-stock").value);
+  const entrees = nb(document.getElementById("ed-entrees").value);
+  const manquant = nb(document.getElementById("ed-manquant").value);
+
+  if (cibleId === "ed-reste") {
+    const res = venduDepuisReste(stock, entrees, edReste.value, manquant);
+    edVendu.value = res.vendu;
+    edReste.classList.toggle("erreur", res.depasse);
+  } else {
+    const reste = arrondi(stock + entrees - nb(edVendu.value) - manquant);
+    if (document.activeElement !== edReste) edReste.value = reste;
+    edReste.classList.toggle("erreur", reste < 0);
+  }
+  majApercu(cibleId === "ed-reste" && nb(edReste.value) > arrondi(stock + entrees - manquant));
+}
+
+function majApercu(depasseReste) {
   const c = calcul(lireEditeur());
   document.getElementById("ed-apercu").innerHTML = `
     Stock disponible <b>${fmt(c.disponible)}</b><br>
-    Reste <b class="${c.reste < 0 ? "rouge" : ""}">${fmt(c.reste)}</b><br>
+    Reste <b class="${c.reste < 0 || depasseReste ? "rouge" : ""}">${fmt(c.reste)}</b><br>
     Montant à percevoir <b>${argent(c.aPercevoir)}</b><br>
     Montant manquant <b class="rouge">${argent(c.montantManquant)}</b><br>
     Montant total attendu <b>${argent(c.attendu)}</b>
-    ${c.reste < 0 ? `<div class="rouge" style="clear:both;margin-top:4px">Attention : vendu + manquant dépassent le stock disponible.</div>` : ""}`;
+    ${c.reste < 0 ? `<div class="rouge" style="clear:both;margin-top:4px">Attention : vendu + manquant dépassent le stock disponible.</div>` : ""}
+    ${depasseReste ? `<div class="rouge" style="clear:both;margin-top:4px">Attention : le reste dépasse le stock disponible (vendu ramené à 0).</div>` : ""}`;
 }
 
-document.getElementById("editeur").addEventListener("input", majApercu);
+document.getElementById("editeur").addEventListener("input", e => {
+  syncEditeurDepuisChamp(e.target.id);
+});
 document.getElementById("editeur").addEventListener("click", e => {
   const b = e.target.closest("button[data-pas]");
   if (!b) return;
   const input = document.getElementById(b.dataset.cible);
   input.value = Math.max(0, arrondi(nb(input.value) + Number(b.dataset.pas)));
-  majApercu();
+  syncEditeurDepuisChamp(b.dataset.cible);
 });
 
 function validerEditeur() {
@@ -1229,12 +1373,18 @@ function versCSV(lignes) {
 }
 
 function sauvegarder() {
+  synchroniserRestesEtat(etat);
   telecharger(`stock-sauvegarde-${aujourdhui()}.json`, JSON.stringify(etat, null, 2), "application/json");
 }
 
 function restaurer(input) {
   const f = input.files[0];
   if (!f) return;
+  const estPDF = f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+  if (estPDF) {
+    importerFichierPDF(f).finally(() => { input.value = ""; });
+    return;
+  }
   const r = new FileReader();
   r.onload = () => {
     try {
@@ -1249,10 +1399,15 @@ function restaurer(input) {
           id: id(),
           nom: v.nom || "Volet",
           encaisse: v.encaisse ?? null,
-          produits: (Array.isArray(v.produits) ? v.produits : []).map(p => ({
-            id: id(), nom: p.nom || "", stock: nb(p.stock), entrees: nb(p.entrees),
-            prix: nb(p.prix), vendu: nb(p.vendu), manquant: nb(p.manquant)
-          }))
+          produits: (Array.isArray(v.produits) ? v.produits : []).map(p => {
+            const stock = nb(p.stock), entrees = nb(p.entrees), prix = nb(p.prix), manquant = nb(p.manquant);
+            const aVendu = p.vendu !== undefined && p.vendu !== null && p.vendu !== "";
+            const aReste = p.reste !== undefined && p.reste !== null && p.reste !== "";
+            const vendu = !aVendu && aReste
+              ? venduDepuisReste(stock, entrees, p.reste, manquant).vendu
+              : nb(p.vendu);
+            return { id: id(), nom: p.nom || "", stock, entrees, prix, vendu, manquant, reste: arrondi(stock + entrees - vendu - manquant) };
+          })
         }));
         etat.visiteurs = normaliserVisiteurs(d.visiteurs);
         etat.actif = etat.volets[0] ? etat.volets[0].id : ONGLET_VISITEURS;
@@ -1267,6 +1422,421 @@ function restaurer(input) {
     finally { input.value = ""; }
   };
   r.readAsText(f);
+}
+
+/* ---------- Importation depuis un fichier PDF ---------- */
+var importPDFEnAttente = null;
+
+function normTxtPDF(s) {
+  return String(s || "")
+    .replace(/[\u00a0\u202f\u2009]/g, " ")
+    .replace(/\u2212/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sansAccents(s) {
+  return normTxtPDF(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function lireNombrePDF(txt) {
+  const s = normTxtPDF(txt);
+  if (!s || /^[-—–]+$/.test(s) || /^non\s+saisi/i.test(s)) return null;
+  const m = s.match(/-?\d[\d\s]*(?:[.,]\d+)?/);
+  if (!m) return null;
+  const brut = m[0].replace(/\s+/g, "").replace(",", ".");
+  const n = parseFloat(brut);
+  return isFinite(n) ? arrondi(n) : null;
+}
+
+function detecterDevisePDF(texte) {
+  const m = normTxtPDF(texte).match(/\d\s+(FCFA|XOF|XAF|EUR|USD|MAD|TND|GNF|CDF|CHF|GBP|CAD|€|\$)\b/i);
+  if (m) return m[1].toUpperCase();
+  const m2 = normTxtPDF(texte).match(/\d\s*(€|\$)/);
+  return m2 ? m2[1] : null;
+}
+
+function regrouperLignesPDF(items) {
+  const filtres = items
+    .map(it => ({
+      str: normTxtPDF(it.str),
+      x: it.transform ? it.transform[4] : 0,
+      y: it.transform ? it.transform[5] : 0,
+      w: it.width || 0
+    }))
+    .filter(it => it.str.length > 0);
+  filtres.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+
+  const lignes = [];
+  filtres.forEach(it => {
+    let ligne = lignes.find(l => Math.abs(l.y - it.y) <= 4);
+    if (!ligne) {
+      ligne = { y: it.y, items: [] };
+      lignes.push(ligne);
+    }
+    ligne.items.push(it);
+  });
+  lignes.forEach(l => {
+    l.items.sort((a, b) => a.x - b.x);
+    l.texte = l.items.map(i => i.str).join(" ").replace(/\s+/g, " ").trim();
+  });
+  return lignes;
+}
+
+function identifierColonnePDF(label) {
+  const t = sansAccents(label);
+  if (/^produit|^article|^designation|^libelle/.test(t)) return "nom";
+  if (/stock\s*courant|^stock(\s*debut|\s*initial)?$/.test(t)) return "stock";
+  if (/^entrees?(\s*recues?)?$/.test(t)) return "entrees";
+  if (/prix(\s*unitaire)?|^p\.?u\.?$/.test(t)) return "prix";
+  if (/qte\s*vendue|quantite\s*vendue|^vendu(e|s)?$/.test(t)) return "vendu";
+  if (/montant\s*manquant|valeur\s*manquante/.test(t)) return "montantManquant";
+  if (/^manquant(s)?$/.test(t)) return "manquant";
+  if (/^reste(\s*stock)?$/.test(t)) return "reste";
+  if (/a\s*percevoir|montant\s*a\s*percevoir/.test(t)) return "aPercevoir";
+  if (/montant\s*total\s*attendu|attendu/.test(t)) return "attendu";
+  if (/^observ/.test(t)) return "obs";
+  return null;
+}
+
+function detecterEnteteStock(ligne) {
+  const cols = [];
+  ligne.items.forEach(it => {
+    const k = identifierColonnePDF(it.str);
+    if (k && !cols.some(c => c.cle === k)) {
+      cols.push({ cle: k, x: it.x, xFin: it.x + it.w, cx: it.x + it.w / 2 });
+    }
+  });
+  // Si les en-têtes sont sur plusieurs cellules fragmentées, vérifier sur le texte global
+  if (cols.length >= 3) {
+    cols.sort((a, b) => a.cx - b.cx);
+    return cols;
+  }
+  const t = sansAccents(ligne.texte);
+  let score = 0;
+  ["produit", "stock", "entr", "prix", "vendu", "manquant", "reste", "percevoir", "attendu"].forEach(m => {
+    if (t.includes(m)) score++;
+  });
+  if (score >= 4) {
+    // Reconstruire en regroupant des items proches
+    const groupes = [];
+    ligne.items.forEach(it => {
+      const prev = groupes[groupes.length - 1];
+      if (prev && (it.x - (prev.x + prev.w)) < 4) {
+        prev.str += " " + it.str;
+        prev.w = (it.x + it.w) - prev.x;
+      } else {
+        groupes.push({ ...it });
+      }
+    });
+    groupes.forEach(g => {
+      const k = identifierColonnePDF(g.str);
+      if (k && !cols.some(c => c.cle === k)) {
+        cols.push({ cle: k, x: g.x, xFin: g.x + g.w, cx: g.x + g.w / 2 });
+      }
+    });
+    if (cols.length >= 3) {
+      cols.sort((a, b) => a.cx - b.cx);
+      return cols;
+    }
+  }
+  return null;
+}
+
+function estLigneIgnorableTitreVolet(texte) {
+  const t = sansAccents(texte);
+  return !t
+    || /^rapport de stock/.test(t)
+    || /^edite le /.test(t)
+    || /^aucune anomalie/.test(t)
+    || /^journee non cloturee/.test(t)
+    || /^archive de la journee/.test(t)
+    || /^a percevoir\s*:/.test(t)
+    || /^total(\s|$)/.test(t)
+    || /^etabli par/.test(t)
+    || /^signature/.test(t)
+    || /^entrees du site/.test(t)
+    || /^resume general/.test(t)
+    || /^reste\s*=/.test(t)
+    || /^cochez par/.test(t);
+}
+
+function nettoyerNomVoletPDF(texte) {
+  return normTxtPDF(texte)
+    .replace(/^fiche\s+de\s+stock\s*[—–-]\s*/i, "")
+    .trim();
+}
+
+function extraireCellulesLigne(ligne, cols) {
+  const res = {};
+  cols.forEach(c => { res[c.cle] = []; });
+  // Bornes à mi-chemin entre les centres des colonnes adjacentes
+  const bornes = [];
+  for (let i = 0; i < cols.length - 1; i++) {
+    bornes.push((cols[i].xFin + cols[i + 1].x) / 2);
+  }
+  ligne.items.forEach(it => {
+    // La colonne produit (nom) s'aligne à gauche, les colonnes chiffrées à droite
+    const cx = it.x + it.w / 2;
+    let idx = 0;
+    for (let i = 0; i < bornes.length; i++) {
+      if (cx > bornes[i]) idx = i + 1;
+    }
+    const cle = cols[idx].cle;
+    res[cle].push(it.str);
+  });
+  Object.keys(res).forEach(k => { res[k] = res[k].join(" ").replace(/\s+/g, " ").trim(); });
+  return res;
+}
+
+function analyserTextesPDF(pagesLignes) {
+  const toutesLignes = [];
+  pagesLignes.forEach(ls => ls.forEach(l => toutesLignes.push(l)));
+  const texteComplet = toutesLignes.map(l => l.texte).join("\n");
+
+  // Date
+  let date = null;
+  const mDate = texteComplet.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (mDate) date = `${mDate[3]}-${mDate[2]}-${mDate[1]}`;
+
+  // Devise
+  const devise = detecterDevisePDF(texteComplet) || etat.devise || "FCFA";
+
+  const volets = [];
+  let voletCourant = null;
+  let colsCourantes = null;
+  let dernierTitre = null;
+  let dansVisiteurs = false;
+  let dansResume = false;
+  let visiteurs = null;
+
+  for (let i = 0; i < toutesLignes.length; i++) {
+    const l = toutesLignes[i];
+    const t = sansAccents(l.texte);
+
+    if (/^resume general/.test(t)) {
+      dansResume = true;
+      dansVisiteurs = false;
+      colsCourantes = null;
+      voletCourant = null;
+      continue;
+    }
+    if (/^etabli par|^verifie par|^signature du/.test(t)) {
+      colsCourantes = null;
+      voletCourant = null;
+      continue;
+    }
+    if (/^entrees du site|^fiche d'entrees du site/.test(t)) {
+      dansVisiteurs = true;
+      dansResume = false;
+      colsCourantes = null;
+      voletCourant = null;
+      if (!visiteurs) visiteurs = visiteursParDefaut();
+      continue;
+    }
+
+    if (dansVisiteurs) {
+      if (!visiteurs) visiteurs = visiteursParDefaut();
+      const mEA = l.texte.match(/Enfants\s*:\s*(\d[\d\s]*)/i);
+      if (mEA) visiteurs.enfants = entier(mEA[1]);
+      const mAD = l.texte.match(/Adultes\s*:\s*(\d[\d\s]*)/i);
+      if (mAD) visiteurs.adultes = entier(mAD[1]);
+      const mObs = l.texte.match(/Observations\s*:\s*(.+)/i);
+      if (mObs) visiteurs.note = normTxtPDF(mObs[1]);
+      const mH = l.texte.match(/^(\d{2})h\s*[–-]\s*(\d{2})h\s+(.+)$/i);
+      if (mH) {
+        const cle = mH[1] + "h";
+        const nums = mH[3].match(/^\d[\d\s]*\s+\d[\d\s]*\s+\d[\d\s]*(?:\s+(.*))?$/);
+        if (nums) {
+          const parties = mH[3].trim().split(/\s+/);
+          const e = entier(parties[0]), a = entier(parties[1]);
+          const noteRest = parties.slice(3).join(" ").trim();
+          visiteurs.parHeure[cle] = { enfants: e, adultes: a, notes: noteRest ? [noteRest] : [] };
+        }
+      }
+      continue;
+    }
+
+    if (dansResume) continue;
+
+    // Ligne Encaissé juste après un tableau (ou hors tableau)
+    if (/a\s*percevoir\s*:/.test(t) && /encaisse\s*:/.test(t)) {
+      const cible = volets[volets.length - 1];
+      if (cible) {
+        const mEnc = l.texte.match(/Encaiss[ée]\s*:\s*([^Éé\n]+?)(?:\s+[ÉE]cart|$)/i);
+        if (mEnc) {
+          const valEnc = lireNombrePDF(mEnc[1]);
+          cible.encaisse = valEnc === null ? null : Math.max(0, valEnc);
+        }
+      }
+      colsCourantes = null;
+      voletCourant = null;
+      continue;
+    }
+
+    // Détection d'une ligne d'en-tête de tableau de stock
+    const entete = detecterEnteteStock(l);
+    if (entete) {
+      // Vérifier si la ligne suivante est la suite du même en-tête (en-tête sur 2 lignes)
+      colsCourantes = entete;
+      const nomVolet = dernierTitre ? nettoyerNomVoletPDF(dernierTitre) : `Volet ${volets.length + 1}`;
+      voletCourant = { id: id(), nom: nomVolet || `Volet ${volets.length + 1}`, produits: [], encaisse: null };
+      volets.push(voletCourant);
+      dernierTitre = null;
+      continue;
+    }
+
+    if (colsCourantes && voletCourant) {
+      if (/^total(\s|$)/.test(t)) {
+        colsCourantes = null;
+        continue;
+      }
+      if (/^aucun produit/.test(t)) {
+        continue;
+      }
+      // Ignorer une sous-ligne d'en-tête (ex: "début de journée", "disparu / cassé", "vendu × prix")
+      if (/^(debut de journee|reappro|disparu|recues|stock \+|vendu x)/.test(t)) {
+        continue;
+      }
+      const cel = extraireCellulesLigne(l, colsCourantes);
+      const nom = normTxtPDF(cel.nom || "");
+      const stock = lireNombrePDF(cel.stock);
+      const entrees = lireNombrePDF(cel.entrees);
+      const prix = lireNombrePDF(cel.prix);
+      const vendu = lireNombrePDF(cel.vendu);
+      const manquant = lireNombrePDF(cel.manquant);
+      const reste = lireNombrePDF(cel.reste);
+
+      const aUnChiffre = [stock, entrees, prix, vendu, manquant, reste].some(x => x !== null);
+      if (!nom || (!aUnChiffre && !/^\d/.test(cel.stock || ""))) continue;
+
+      const sVal = Math.max(0, stock || 0);
+      const eVal = Math.max(0, entrees || 0);
+      const pVal = Math.max(0, prix || 0);
+      const mVal = Math.max(0, manquant || 0);
+      // Calcul bidirectionnel automatique : si vendu manque mais reste est présent -> on calcule vendu
+      let vVal;
+      if (vendu === null && reste !== null) {
+        vVal = venduDepuisReste(sVal, eVal, reste, mVal).vendu;
+      } else {
+        vVal = Math.max(0, vendu || 0);
+      }
+      const rVal = arrondi(sVal + eVal - vVal - mVal);
+      voletCourant.produits.push({
+        id: id(),
+        nom,
+        stock: sVal,
+        entrees: eVal,
+        prix: pVal,
+        vendu: vVal,
+        manquant: mVal,
+        reste: rVal
+      });
+      continue;
+    }
+
+    if (!estLigneIgnorableTitreVolet(l.texte)) {
+      dernierTitre = l.texte;
+    }
+  }
+
+  return {
+    date: date || etat.jour || aujourdhui(),
+    devise,
+    volets,
+    visiteurs
+  };
+}
+
+async function extraireDonneesPDF(arrayBuffer) {
+  if (typeof pdfjsLib === "undefined") {
+    throw new Error("La bibliothèque PDF (vendor/pdf.min.js) n'est pas chargée.");
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+  const optsBase = { data: new Uint8Array(arrayBuffer) };
+  let doc;
+  if (location.protocol === "file:") {
+    doc = await pdfjsLib.getDocument({ ...optsBase, disableWorker: true }).promise;
+  } else {
+    try {
+      doc = await pdfjsLib.getDocument(optsBase).promise;
+    } catch {
+      doc = await pdfjsLib.getDocument({ ...optsBase, disableWorker: true }).promise;
+    }
+  }
+
+  const pagesLignes = [];
+  let totalItems = 0;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    totalItems += tc.items.length;
+    pagesLignes.push(regrouperLignesPDF(tc.items));
+  }
+  if (!totalItems) {
+    throw new Error("Ce PDF ne contient pas de texte lisible (probablement un scan ou une image). Utilisez un PDF généré par l'application ou un fichier JSON.");
+  }
+  return analyserTextesPDF(pagesLignes);
+}
+
+async function importerFichierPDF(f) {
+  try {
+    const buf = await f.arrayBuffer();
+    const donnees = await extraireDonneesPDF(buf);
+    const nbProds = donnees.volets.reduce((s, v) => s + v.produits.length, 0);
+    const aVis = !!(donnees.visiteurs && (totalVisiteurs(donnees.visiteurs) > 0 || donnees.visiteurs.note));
+    if (!donnees.volets.length && !aVis) {
+      alert("Aucun tableau de stock ni fiche d'entrées reconnu dans ce PDF.\nVérifiez qu'il s'agit bien d'un rapport PDF exporté depuis cette application (ou d'un fichier JSON).");
+      return;
+    }
+    importPDFEnAttente = { ...donnees, nomFichier: f.name };
+    document.getElementById("imp-pdf-date").value = donnees.date;
+    document.getElementById("imp-pdf-devise").value = donnees.devise;
+
+    let html = `<div><b>Fichier :</b> ${echap(f.name)}</div>`;
+    html += `<div><b>Volets détectés :</b> ${donnees.volets.length} (${nbProds} produit(s))</div>`;
+    if (donnees.volets.length) {
+      html += "<ul>" + donnees.volets.map(v =>
+        `<li><b>${echap(v.nom)}</b> : ${v.produits.length} produit(s)${v.encaisse !== null ? ` • Encaissé : ${fmt(v.encaisse)} ${echap(donnees.devise)}` : ""}</li>`
+      ).join("") + "</ul>";
+    }
+    if (donnees.visiteurs) {
+      const vis = normaliserVisiteurs(donnees.visiteurs);
+      html += `<div style="margin-top:6px"><b>Entrées du site :</b> ${fmt(totalVisiteurs(vis))} visiteur(s) (${fmt(vis.enfants)} enfant(s), ${fmt(vis.adultes)} adulte(s))</div>`;
+    }
+    html += `<div style="margin-top:8px;font-size:0.82rem;color:#555">Les données actuelles seront sauvegardées automatiquement dans « Précédent » et l'historique existant sera conservé.</div>`;
+    document.getElementById("imp-pdf-resume").innerHTML = html;
+    document.getElementById("dialImportPDF").showModal();
+  } catch (e) {
+    alert("Impossible de lire ce PDF : " + (e.message || String(e)));
+  }
+}
+
+function annulerImportPDF() {
+  importPDFEnAttente = null;
+  document.getElementById("dialImportPDF").close();
+}
+
+function confirmerImportPDF() {
+  if (!importPDFEnAttente) return;
+  const d = importPDFEnAttente;
+  const dateChoisie = document.getElementById("imp-pdf-date").value || d.date || etat.jour;
+  const deviseChoisie = document.getElementById("imp-pdf-devise").value.trim();
+
+  memoriserPrecedent(`Avant import PDF (${d.nomFichier})`);
+  etat.jour = dateChoisie;
+  if (deviseChoisie) etat.devise = deviseChoisie;
+  if (d.volets.length) {
+    etat.volets = d.volets;
+    etat.actif = d.volets[0].id;
+  }
+  if (d.visiteurs) {
+    etat.visiteurs = normaliserVisiteurs(d.visiteurs);
+    if (!d.volets.length) etat.actif = ONGLET_VISITEURS;
+  }
+  importPDFEnAttente = null;
+  document.getElementById("dialImportPDF").close();
+  enregistrer(); toutAfficher();
 }
 
 /* Conversion d'une journée (en cours ou archivée) au format unifié pour export PDF / CSV */
